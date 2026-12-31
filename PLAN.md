@@ -18,6 +18,8 @@ A simple desktop app for reviewing coding problems from any platform, book, clas
 
 **Library** holds all saved questions. Search by title, filter by source, pattern or difficulty, and inspect past reviews. Archive a question to remove it from Today while keeping its history. Restoring it brings back its saved due date.
 
+**Sketches** holds drawings independently of problems. Save a sketch on its own, attach it immediately or later to one or more problems, or choose a saved sketch from the problem form. Drawing inside a problem adds the sketch to this collection when the problem is saved. Edits propagate to linked problems unless you choose **Make a copy**. Detaching keeps the sketch and leaves the review schedule unchanged.
+
 **Tags** keeps separate lists for patterns and difficulty. Create tags in advance or while adding or editing a problem. Choose any number of patterns and up to one difficulty. Each tag shows its usage count across the library. Rename a tag to update its assignments, or confirm deletion to remove the tag while retaining the problems and their history. Match tag names within each category regardless of case or extra spaces.
 
 **Tag visibility** on Today and Library independently controls the pattern and difficulty labels in library rows, problem details and revealed review notes. Store these preferences locally across restarts. Keep all tags available for editing, filtering and backup regardless of visibility.
@@ -72,17 +74,18 @@ The [sample workbook](outputs/01a2c438-a4cb-7c92-af1d-6c4e6b8c5480/MemoPatterns-
 | Reviews | One completed attempt | Review ID, Problem ID, Due date, Reviewed, Rating, New interval (days), Next due, Review note |
 | Activity | One tracked local date, including days with no reviews | Date, Newly due, Carried over, Completed, Open day problem IDs |
 | Tags | One reusable tag | Type, Tag name |
-| Insights | One ordered block beneath the required written insight, when present | Problem ID, Title, Position, Type, Language, Content and hidden source data for images and drawings |
+| Insights | One ordered block beneath the required written insight, when present | Problem ID, Title, Position, Type, Language, Content and hidden source data for images or a Sketch ID |
+| Sketches | One reusable drawing, including unattached ones | Sketch ID, Title, Last edited (UTC), Attached to, Links, Preview and hidden drawing data |
 
 - Use stable text IDs so sorting the rows keeps every review attached to its problem. Use actual Excel dates displayed as YYYY-MM-DD. Store dates as local calendar dates in SQLite.
-- The Problems tab records the export date and format version. Version 5 includes the Insights tab and records its block count in Problems G5. A library without blocks uses version 4. The main written insight remains required on add and edit. Restore historic rows with blank notes intact, including missing insights. Show a saved prompt during review even when hints are hidden. Load images, editable drawing data and code only on demand.
+- The Problems tab records the export date and format version. Version 6 adds Sketches and its count in Problems H5. Versions 5 and 6 include Insights and record its block count in Problems G5. A library without blocks or sketches uses version 4. The main written insight remains required on add and edit. Restore historic rows with blank notes intact, including missing insights. Show a saved prompt during review even when hints are hidden. Load images, editable drawing data and code only on demand.
 - Derive square colors and totals from Activity. Preserve the IDs of the open day's workload to avoid duplicates after a same-day restore. Leave that field empty on closed days. When importing an older file with no Activity tab, mark dates with insufficient evidence as untracked. Never guess missed days.
 - In Reviews, **Due date** is the original scheduled date, **Reviewed** is the actual attempt date and **Next due** is the date assigned by that attempt. For a question with no reviews, use the first solved date plus one day. Compute totals and last review dates from history.
 - The sample uses fictional progress. On December 29, 2026, Today would list Missing Number first and Valid Parentheses second. Two Sum and Watermelon are scheduled for January. Repetitions is archived. A study group question has a prompt and no link.
 
 ## Saving and restoring
 
-Save a review, its problem's new schedule and the day's completion count together in one SQLite transaction. Export all four tabs from the same snapshot. A new installation can restore the workbook without the original database.
+Save a review, its problem's new schedule and the day's completion count together in one SQLite transaction. Export all tabs from the same snapshot. A new installation can restore the workbook without the original database.
 
 1. Validate the workbook version, headers, IDs, links, dates, ratings and references. Match columns by name. Check that each problem's current schedule matches its latest review or first solve. Report invalid rows by tab, row and field before changing any data.
 2. Show the export date, problem count, review count and how many existing records would be replaced. Restore is a full replacement in the first version. Require confirmation and automatically back up the current database before replacing any data.

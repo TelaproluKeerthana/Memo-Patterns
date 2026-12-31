@@ -48,8 +48,4 @@ function validateBlock(b){
   }
   return block;
 }
-function validateBlocks(blocks){
-  if(!Array.isArray(blocks))throw Error('Invalid key insight blocks.');
-  return blocks.map(validateBlock);
-}
-module.exports={validateBlock,validateBlocks,pngSize};
+module.exports={validateBlock,pngSize};

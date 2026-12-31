@@ -21,7 +21,7 @@ function toggleDisplay(open){
 }
 function updateDisplay(){
   const prefs=data.visibility;
-  $('#tag-display').hidden=page==='tags';
+  $('#tag-display').hidden=page==='tags'||page==='sketches';
   $('#show-patterns').checked=prefs.patterns;
   $('#show-difficulty').checked=prefs.difficulty;
   $('#display-icon').innerHTML=icon(prefs.patterns&&prefs.difficulty?'Eye':'EyeOff');

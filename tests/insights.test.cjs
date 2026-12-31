@@ -71,9 +71,10 @@ test('Excel restores the original drawing strokes, image bytes, code indentation
   const state=db.snapshot(true);
   const file=path.join(workspace(),'insights.xlsx');
   const wb=buildWorkbook(state),sheet=wb.getWorksheet('Insights');
-  assert.equal(wb.getWorksheet('Problems').getCell('E5').value,5);
-  assert.equal(sheet.getImages().length,2);
-  assert.ok(sheet.columnCount>9);
+  assert.equal(wb.getWorksheet('Problems').getCell('E5').value,6);
+  assert.equal(sheet.getImages().length,1);
+  assert.equal(wb.getWorksheet('Sketches').getImages().length,1);
+  assert.ok(wb.getWorksheet('Sketches').columnCount>9);
   await wb.xlsx.writeFile(file);
   const data=await readWorkbook(file,day);
   db.save({...problem,id,blocks:[]});
@@ -94,4 +95,101 @@ test('Reject broken Excel media, missing insight rows and a missing explanation 
   const wb=buildWorkbook(data);
   wb.removeWorksheet(wb.getWorksheet('Insights').id);
   assert.throws(()=>parseWorkbook(wb,day),/Insights/);
+});
+
+test('Shared drawings keep their positions across edits, copies, detach and restore',async t=>{
+  const db=storeFor(t);
+  const {id:a}=db.save(problem);
+  const {id:b}=db.save({...problem,title:'Another',blocks:[blocks[1]]});
+  const [first]=db.snapshot().sketches;
+  assert.deepEqual(first.problemIds,[a]);
+  assert.ok(!first.drawing);
+  const second=db.sketches.save({title:'Scratch',drawing:blocks[3]});
+  db.sketches.setProblems(first.id,[b,a]);
+  db.sketches.setProblems(second,[a,b]);
+  assert.throws(()=>db.sketches.remove(first.id),/Detach/);
+  const edited={...db.sketches.get(first.id),edited:true,title:'Shared',strokes:blocks[3].strokes.slice(1)};
+  db.save({...problem,id:a,blocks:[edited,blocks[2],{type:'sketch',sketchId:second},blocks[0]]});
+  assert.equal(db.blocks(b)[1].strokes.length,1);
+  assert.equal(db.blocks(b)[2].strokes.length,2);
+  const prior=db.snapshot(true);
+  assert.throws(()=>db.sketches.setProblems(first.id,[a,'unknown']));
+  assert.throws(()=>db.save({...problem,id:a,blocks:[edited,edited]}),/already/);
+  assert.deepEqual(db.snapshot(true),prior);
+  db.sketches.setProblems(first.id,[b]);
+  assert.deepEqual(db.blocks(a),[blocks[2],blocks[3],blocks[0]]);
+  db.sketches.setProblems(first.id,[a,b]);
+  assert.equal(db.blocks(a,'editor')[3].title,'Shared');
+  const copy=db.sketches.save({title:'Own copy',drawing:edited});
+  const state=db.snapshot(true);
+  const pathXlsx=path.join(workspace(),'shared.xlsx');
+  await buildWorkbook(state).xlsx.writeFile(pathXlsx);
+  db.sketches.remove(copy);
+  db.replace(await readWorkbook(pathXlsx,day));
+  assert.deepEqual(db.snapshot(true),state);
+  assert.ok(db.snapshot().sketches.find(s=>s.id===copy).problemIds.length===0);
+  db.sketches.save({id:first.id,title:'Edited',drawing:blocks[3]});
+  assert.equal(db.blocks(a).at(-1).strokes.length,2);
+  assert.equal(db.blocks(b)[1].strokes.length,2);
+  assert.equal(db.sketches.get(copy).strokes.length,1);
+});
+
+test('Standalone sketch survives Excel with no problems. Damaged sources and links are rejected',async t=>{
+  const db=storeFor(t);
+  db.sketches.save({title:'Loose',drawing:blocks[3]});
+  const state=db.snapshot(true);
+  const file=path.join(workspace(),'drawings.xlsx');
+  await buildWorkbook(state).xlsx.writeFile(file);
+  db.replace(await readWorkbook(file,day));
+  assert.deepEqual(db.snapshot(true),state);
+  db.save(problem);
+  for(const [sheet,cell,value] of [['Sketches','H2',null],['Sketches','A2',''],['Insights','G5','unknown'],['Problems','H5',12]]){
+    const wb=buildWorkbook(db.snapshot(true));
+    wb.getWorksheet(sheet).getCell(cell).value=value;
+    assert.throws(()=>parseWorkbook(wb,day),/Sketches|Insights/);
+  }
+});
+
+test('Attaching does not bypass the written insight requirement or change the review schedule',t=>{
+  const db=storeFor(t);
+  const {id}=db.save({...problem,blocks:[]});
+  const sketch=db.sketches.save({title:'Pair',drawing:blocks[3]});
+  const before=db.snapshot();
+  db.sketches.setProblems(sketch,[id]);
+  assert.ok(db.problem(id).hasBlocks);
+  assert.deepEqual(db.snapshot().activity,before.activity);
+  db.sketches.setProblems(sketch,[]);
+  assert.deepEqual(db.snapshot(),before);
+  db.run("UPDATE problems SET insight='' WHERE id=?",id);
+  assert.throws(()=>db.sketches.setProblems(sketch,[id]),/key insight/);
+  assert.deepEqual(db.blocks(id),[]);
+});
+
+test('Older inline SQLite sketches and version 5 workbook sketches become editable library items once',t=>{
+  const file=path.join(workspace(),'old.sqlite');
+  const old=new Store(file,()=>day);
+  const {id}=old.save({...problem,blocks:[blocks[0]]});
+  old.run('UPDATE insight_blocks SET content=? WHERE problem=?',JSON.stringify(blocks),id);
+  old.db.exec('DROP TABLE problem_sketches; DROP TABLE sketches');
+  old.close();
+  const migrated=new Store(file,()=>day);
+  assert.deepEqual(migrated.blocks(id),blocks);
+  assert.deepEqual(migrated.snapshot().sketches[0].problemIds,[id]);
+  const legacy=migrated.snapshot(true);
+  migrated.close();
+  const db=storeFor(t,file);
+  assert.deepEqual(db.snapshot(true),legacy);
+  const backups=path.join(path.dirname(file),'Backups');
+  const files=fs.readdirSync(backups);
+  assert.equal(files.length,1);
+  const backup=new (require('node:sqlite').DatabaseSync)(path.join(backups,files[0]),{readOnly:true});
+  assert.deepEqual(JSON.parse(backup.prepare('SELECT content FROM insight_blocks').get().content),blocks);
+  backup.close();
+  delete legacy.sketches;
+  legacy.problems[0].blocks=blocks;
+  const book=buildWorkbook(legacy);
+  assert.equal(book.getWorksheet('Problems').getCell('E5').value,5);
+  db.replace(parseWorkbook(book,day));
+  assert.equal(db.snapshot().sketches.length,1);
+  assert.deepEqual(db.blocks(id),blocks);
 });

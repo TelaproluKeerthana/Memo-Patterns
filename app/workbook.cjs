@@ -32,6 +32,7 @@ function buildWorkbook(data) {
   const wb = new Excel.Workbook();
   wb.creator='MemoPatterns';
   const count=data.problems.reduce((n,p)=>n+(p.blocks?.length||0),0);
+  const version=data.sketches?.length?6:count?5:4;
   for (const [name,fields] of Object.entries(sheets)) {
     const sheet=wb.addWorksheet(name,{views:[{state:'frozen',xSplit:name==='Tags'?1:3,ySplit:7,showGridLines:false}]});
     sheet.getColumn(1).width=3;
@@ -42,7 +43,7 @@ function buildWorkbook(data) {
     sheet.getCell('B5').value='Export date';
     cellDate(sheet.getCell('C5'),data.today);
     sheet.getCell('D5').value='Format version';
-    sheet.getCell('E5').value=count?5:4;
+    sheet.getCell('E5').value=version;
     const rows=data[name.toLowerCase()];
     const columns={...fields};
     if(name==='Problems')Object.assign(columns,reflection);
@@ -80,45 +81,98 @@ function buildWorkbook(data) {
     });
     sheet.autoFilter={from:{row:7,column:2},to:{row:7+rows.length,column:1+keys.length}};
   }
-  if(count)writeInsights(wb,data.problems,count);
+  if(version>=5)writeInsights(wb,data.problems,count,data.sketches||[]);
   return wb;
 }
 
 // Images are visible in Excel. The lossless source and drawing strokes live
 // beside each preview so an Excel save that recompresses pictures is harmless.
 const insightHeaders=['Problem ID','Title','Position','Type','Language','Content','Source length'];
-function writeInsights(wb,problems,count){
-  const sheet=wb.addWorksheet('Insights',{views:[{state:'frozen',xSplit:2,ySplit:1,showGridLines:false}]});
-  wb.getWorksheet('Problems').getCell('G5').value=count;
-  sheet.addRow(insightHeaders);
-  [42,36,12,14,16,84].forEach((width,index)=>sheet.getColumn(index+1).width=width);
+const linkedHeaders=[...insightHeaders.slice(0,6),'Source length or Sketch ID'];
+const sketchHeaders=['Sketch ID','Title','Last edited (UTC)','Attached to','Links','Preview','Source length'];
+function mediaSheet(wb,name,headers,widths){
+  const sheet=wb.addWorksheet(name,{views:[{state:'frozen',xSplit:2,ySplit:1,showGridLines:false}]});
+  sheet.addRow(headers);
+  widths.forEach((width,index)=>sheet.getColumn(index+1).width=width);
   sheet.getRow(1).eachCell(c=>{
     c.fill={type:'pattern',pattern:'solid',fgColor:{argb:navy}};
     c.font={bold:true,color:{argb:'FFFFFFFF'}};
   });
+  return sheet;
+}
+function writeMedia(wb,sheet,row,b){
+  const {width,height}=pngSize(b.png);
+  const scale=Math.min(1,500/width,360/height);
+  row.height=Math.max(42,Math.ceil(height*scale*0.75)+10);
+  const image=wb.addImage({buffer:Buffer.from(b.png,'base64'),extension:'png'});
+  sheet.addImage(image,{tl:{col:5,row:row.number-1},ext:{width:width*scale,height:height*scale},editAs:'oneCell'});
+  const payload=Buffer.from(JSON.stringify(b)).toString('base64');
+  row.getCell(7).value=payload.length;
+  for(let i=0;i<payload.length;i+=30000)row.getCell(8+i/30000).value=payload.slice(i,i+30000);
+}
+function writeInsights(wb,problems,count,sketches){
+  const sheet=mediaSheet(wb,'Insights',sketches.length?linkedHeaders:insightHeaders,[42,36,12,14,16,84]);
+  wb.getWorksheet('Problems').getCell('G5').value=count;
+  const byId=new Map(sketches.map(s=>[s.id,{title:s.title,links:[]}]));
   for(const p of problems)for(const [index,b] of (p.blocks||[]).entries()){
     const row=sheet.addRow([p.id,p.title,index+1,b.type,b.language||'',b.text||'']);
     row.alignment={vertical:'top',wrapText:true};
     if(b.type==='code')row.getCell(6).font={name:'Consolas',size:10};
-    if(!b.png){
+    if(b.sketchId){
+      const sketch=byId.get(b.sketchId);
+      sketch.links.push(p.title);
+      row.getCell(6).value=sketch.title;
+      row.getCell(7).value=b.sketchId;
+      row.height=36;
+    }else if(!b.png){
       row.height=Math.min(390,Math.max(36,16*b.text.split('\n').length+10));
-      continue;
-    }
-    const {width,height}=pngSize(b.png);
-    const scale=Math.min(1,500/width,360/height);
-    row.height=Math.max(42,Math.ceil(height*scale*0.75)+10);
-    const image=wb.addImage({buffer:Buffer.from(b.png,'base64'),extension:'png'});
-    sheet.addImage(image,{tl:{col:5,row:row.number-1},ext:{width:width*scale,height:height*scale},editAs:'oneCell'});
-    const payload=Buffer.from(JSON.stringify(b)).toString('base64');
-    row.getCell(7).value=payload.length;
-    for(let i=0;i<payload.length;i+=30000)row.getCell(8+i/30000).value=payload.slice(i,i+30000);
+    }else writeMedia(wb,sheet,row,b);
   }
   for(let i=7;i<=sheet.columnCount;i++)sheet.getColumn(i).hidden=true;
+  if(!sketches.length)return;
+  const gallery=mediaSheet(wb,'Sketches',sketchHeaders,[42,36,30,36,10,84]);
+  wb.getWorksheet('Problems').getCell('H5').value=sketches.length;
+  for(const s of sketches){
+    const {links}=byId.get(s.id);
+    const titles=links.slice(0,20).join('\n')+(links.length>20?'\n…':'');
+    const row=gallery.addRow([s.id,s.title,new Date(s.updated).toISOString(),titles,links.length]);
+    row.alignment={vertical:'top',wrapText:true};
+    writeMedia(wb,gallery,row,s.drawing);
+  }
+  for(let i=7;i<=gallery.columnCount;i++)gallery.getColumn(i).hidden=true;
 }
-function readInsights(wb,problems){
+function readMedia(row,type){
+  const length=value(row.getCell(7));
+  if(!Number.isSafeInteger(length)||length<1||length>(row.cellCount-7)*30000)throw Error('Missing image data.');
+  let payload='';
+  for(let i=0;i<length;i+=30000)payload+=value(row.getCell(8+i/30000));
+  if(payload.length!==length)throw Error('Incomplete image data.');
+  const block=JSON.parse(Buffer.from(payload,'base64').toString('utf8'));
+  if(block.type!==type)throw Error('Image type changed.');
+  return validateBlock(block);
+}
+function readSketches(wb){
+  const sheet=wb.getWorksheet('Sketches'),map=new Map();
+  if(!sheet||sketchHeaders.some((label,i)=>sheet.getRow(1).getCell(i+1).value!==label))
+    throw Error('The Sketches tab or its headings are missing.');
+  sheet.eachRow((row,n)=>{
+    if(n===1)return;
+    try{
+      const id=value(row.getCell(1)),title=clean(value(row.getCell(2)),300);
+      const updated=Date.parse(value(row.getCell(3)));
+      if(typeof id!=='string'||!/^[\w.-]{1,100}$/.test(id)||map.has(id))throw Error('Missing or duplicate Sketch ID.');
+      if(!title||!Number.isSafeInteger(updated))throw Error('Invalid title or edit date.');
+      map.set(id,{id,title,updated,drawing:readMedia(row,'sketch')});
+    }catch(e){throw Error('Sketches row '+n+'. '+e.message);}
+  });
+  if(map.size!==value(wb.getWorksheet('Problems').getCell('H5')))throw Error('Missing entries on the Sketches tab.');
+  return map;
+}
+function readInsights(wb,problems,sketches){
   const sheet=wb.getWorksheet('Insights');
   const count=value(wb.getWorksheet('Problems').getCell('G5'));
-  if(!sheet||insightHeaders.some((label,i)=>sheet.getRow(1).getCell(i+1).value!==label))
+  const headers=sketches?linkedHeaders:insightHeaders;
+  if(!sheet||headers.some((label,i)=>sheet.getRow(1).getCell(i+1).value!==label))
     throw Error('The Insights tab or its headings are missing.');
   const byId=new Map(problems.map(p=>[p.id,p]));
   let total=0;
@@ -131,17 +185,12 @@ function readInsights(wb,problems){
       if(!/[^\s\p{Cf}]/u.test(problem.insight))throw Error('A written key insight is required.');
       const blocks=problem.blocks??=[];
       if(blocks[position-1])throw Error('Duplicate block position.');
-      let block={type,language:cell(5),text:cell(6)};
-      if(type==='sketch'||type==='image'){
-        const length=cell(7);
-        if(!Number.isSafeInteger(length)||length<1||length>(row.cellCount-7)*30000)throw Error('Missing image data.');
-        let payload='';
-        for(let i=0;i<length;i+=30000)payload+=cell(8+i/30000);
-        if(payload.length!==length)throw Error('Incomplete image data.');
-        block=JSON.parse(Buffer.from(payload,'base64').toString('utf8'));
-        if(block.type!==type)throw Error('Image type changed.');
-      }
-      blocks[position-1]=validateBlock(block);
+      if(type==='sketch'&&sketches){
+        const sketchId=cell(7);
+        if(!sketches.has(sketchId)||blocks.some(b=>b.sketchId===sketchId))throw Error('Unknown or duplicate sketch link.');
+        blocks[position-1]={type,sketchId};
+      }else if(type==='sketch'||type==='image')blocks[position-1]=readMedia(row,type);
+      else blocks[position-1]=validateBlock({type,language:cell(5),text:cell(6)});
       total++;
     }catch(e){throw Error('Insights row '+n+'. '+e.message);}
   });
@@ -214,7 +263,7 @@ function parseWorkbook(wb,today) {
   const p=wb.getWorksheet('Problems');
   if(!p || !wb.getWorksheet('Reviews'))throw Error('Select a MemoPatterns workbook with Problems and Reviews tabs.');
   const version=value(p.getCell('E5'));
-  if(![1,2,3,4,5].includes(version))throw Error('Problems E5. Unsupported format version.');
+  if(![1,2,3,4,5,6].includes(version))throw Error('Problems E5. Unsupported format version.');
   const exported=value(p.getCell('C5'));
   if(!isDay(exported) || exported>today)throw Error('Problems C5. Invalid or future export date.');
   if(version>=2 && !wb.getWorksheet('Activity'))throw Error('The Activity tab is missing.');
@@ -230,7 +279,8 @@ function parseWorkbook(wb,today) {
     } catch(e) {throw Error('Tags row '+tag.row+'. '+e.message);}
   }
   const problems=readRows(p,version>=4?{...sheets.Problems,...reflection}:sheets.Problems);
-  if(version>=5)readInsights(wb,problems);
+  const sketches=version>=6?readSketches(wb):null;
+  if(version>=5)readInsights(wb,problems,sketches);
   const reviews=readRows(wb.getWorksheet('Reviews'),sheets.Reviews);
   const activity=version===1?[]:readRows(wb.getWorksheet('Activity'),sheets.Activity);
   const current=new Map(), reviewIds=new Set(), counts=new Map();
@@ -287,7 +337,7 @@ function parseWorkbook(wb,today) {
     const fresh=[...due,...seen].filter(p=>p.due===exported).length;
     activity.push({day:exported,fresh,carry:ids.length-fresh,completed:seen.length,ids:JSON.stringify(ids)});
   }
-  return {today:exported,problems,reviews,activity,tags,version};
+  return {today:exported,problems,reviews,activity,tags,version,sketches:sketches?[...sketches.values()]:[]};
 }
 async function readWorkbook(path,today) {
   const wb=new Excel.Workbook();

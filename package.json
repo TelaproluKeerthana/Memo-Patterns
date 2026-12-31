@@ -1,7 +1,7 @@
 {
   "name": "memopatterns",
   "productName": "MemoPatterns",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "A local review calendar for coding problems",
   "private": true,
   "main": "app/main.cjs",

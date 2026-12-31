@@ -1,5 +1,5 @@
 'use strict';
-const {app, BrowserWindow, Menu, dialog, ipcMain, nativeTheme, shell} = require('electron');
+const {app, BrowserWindow, Menu, dialog, ipcMain, nativeTheme, nativeImage, shell} = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const {pathToFileURL}=require('node:url');
@@ -53,14 +53,13 @@ function createDesktop({dir=app.getPath('userData'),visible=true,dialogs=dialog}
       type:'warning',title:'Restore progress',buttons:['Cancel','Restore backup'],defaultId:0,cancelId:0,
       message:'Replace your library with the backup from '+data.today+'?',
       detail:'Restore '+data.problems.length+' problems and '+data.reviews.length+' reviews.\nReplace '+previous.problems.length+' problems and '+previous.reviews.length+' reviews.\n\n'+
+        'Your '+previous.sketches.length+' saved sketches will be replaced by the sketches in this workbook.\n\n'+
         (data.version>=3?'The saved tag list will replace your current tags.':'This older workbook will rebuild tags from the restored problems. Unused tags will be removed.')+'\n\n'+
         (data.version===1?'This older workbook has no calendar history. Tracking resumes from its export date.\n\n':'')+
         'Your current database will be backed up in the Backups folder beside MemoPatterns.sqlite.'
     });
     if(confirm.response!==1)return;
-    const backupDir=path.join(dir,'Backups');
-    fs.mkdirSync(backupDir,{recursive:true});
-    store.backup(path.join(backupDir,'Before restore '+new Date().toISOString().replace(/[:.]/g,'-')+'.sqlite'));
+    store.backupBefore('restore');
     store.replace(data);
     return {message:'Restored '+data.problems.length+' problems and '+data.reviews.length+' reviews.'};
   }
@@ -70,7 +69,17 @@ function createDesktop({dir=app.getPath('userData'),visible=true,dialogs=dialog}
       if(busy && key!=='load')throw Error('Finish the current file operation first.');
       switch(key){
         case 'load':return store.snapshot();
-        case 'blocks':return store.blocks(p.id);
+        case 'blocks':return store.blocks(p.id,'editor');
+        case 'sketch':return store.sketches.get(p.id);
+        case 'sketchPreview':{
+          const img=nativeImage.createFromBuffer(Buffer.from(store.sketches.get(p.id).png,'base64'));
+          const {width,height}=img.getSize();
+          const scale=Math.min(1,520/width,320/height);
+          return (scale<1?img.resize({width:Math.max(1,Math.round(width*scale)),height:Math.max(1,Math.round(height*scale))}):img).toDataURL();
+        }
+        case 'saveSketch':return store.sketches.save(p);
+        case 'linkSketch':return store.sketches.setProblems(p.id,p.problemIds);
+        case 'deleteSketch':return store.sketches.remove(p.id);
         case 'problemDetails':return problemDetails(p.url);
         case 'theme':{
           const theme=store.setTheme(p.theme);

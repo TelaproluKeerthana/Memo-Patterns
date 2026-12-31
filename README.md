@@ -4,7 +4,7 @@ A Windows desktop app for spaced repetition of coding problems. It works offline
 
 ## Run on Windows
 
-Open `dist\1.4.0\MemoPatterns\MemoPatterns.exe` for the side-by-side build or `dist\MemoPatterns\MemoPatterns.exe` for a standard build. Close older versions first. MemoPatterns allows one active instance on your library. If using the ZIP, extract the whole folder before opening the executable. Keep the adjacent files together. This is an unsigned x64 build. No installer or account is required.
+Open `dist\1.5.0\MemoPatterns\MemoPatterns.exe` for the side-by-side build or `dist\MemoPatterns\MemoPatterns.exe` for a standard build. Close older versions first. MemoPatterns allows one active instance on your library. If using the ZIP, extract the whole folder before opening the executable. Keep the adjacent files together. This is an unsigned x64 build. No installer or account is required.
 
 MemoPatterns opens in **Midnight** by default. Choose **Classic** at the bottom of the sidebar for a light workspace. Your theme is saved locally and stays in place when you restore an Excel backup.
 
@@ -29,12 +29,25 @@ The included snapshot uses [LeetCode problem metadata](https://github.com/juying
 
 Open **Approach, complexity and other notes** to record your steps, time and space complexity, clues for recognizing the pattern, mistakes, or a prompt. Only the prompt appears before **Reveal notes**. Older problems with no key insight remain reviewable. Add an insight next time you edit them.
 
+## Sketches
+
+Open **Sketches** in the sidebar and choose **New sketch**. Give it an optional name and draw. **Save sketch** keeps it on its own. **Save & attach** saves it first, then lets you choose existing problems or start a new one. You can close that step and attach the drawing later.
+
+Search the gallery by sketch name or linked problem title. Choose **Attach** or **Manage links**, check the problems that should use the sketch and choose **Save links**. Uncheck a problem to detach it. The drawing stays in Sketches even after you detach it from the last problem. You can delete an unattached sketch after confirmation.
+
+**Edit** updates every linked problem. For a variation, choose **Make a copy** in the editor. From a problem, the copy takes the original's place only in that problem when you save it. From the gallery, a copy starts unattached. The original stays available.
+
+Version 1.5 moves existing sketches and annotated images into the gallery on first open, preserving the order of each problem’s notes. Before moving drawings, it saves the previous SQLite file in the adjacent `Backups` folder. Use version 1.5 or later to see shared sketches and include them in backups.
+
+![Gallery showing a tree shared by two problems](docs/sketches.png)
+
 ## Key insight editor
 
 Write the main idea in the first text area. A written explanation is required even when you add a diagram or code. Use the toolbar beneath it to add as many blocks as you need.
 
 - **Code block** or **Ctrl+Shift+K** inside the editor inserts a code block. Choose a language, paste or type the code, then choose **Preview** for syntax highlighting. **Edit** returns to the source. The review screen includes a **Copy** action.
-- **Sketch** opens a drawing surface with a pen, lines, arrows, shapes, labels, colors and an eraser. Use **Ctrl+Z** to undo and **Ctrl+Y** to redo. Choose **Insert sketch** to return to the form. You can reopen it later with **Edit sketch**.
+- **Draw new** opens a drawing surface with a pen, lines, arrows, shapes, labels, colors and an eraser. Use **Ctrl+Z** to undo and **Ctrl+Y** to redo. Choose **Insert sketch** to return to the form. Saving the problem also saves the drawing in **Sketches**.
+- **Saved sketches** lets you select an existing sketch from the gallery. Each problem can use the same sketch once. Changes made in the problem form, including shared edits, take effect when you save the problem.
 - **Image** opens a file picker. You can also drag an image into the editor or click inside the written insight and press **Ctrl+V** to paste a screenshot. Select **Annotate** to draw over it. The app stores a still PNG locally, scaling the longest side to at most 2,560 pixels.
 - **Text** adds a follow-up explanation between blocks. Move blocks with the arrows or remove them with the trash button. Undo is available for the most recent removal.
 
@@ -64,9 +77,9 @@ Visibility preferences stay on this computer across restarts and workbook restor
 
 **Database location** reveals `%APPDATA%\MemoPatterns\MemoPatterns.sqlite`. Use **Export Excel** for a portable backup with Problems, Reviews, Activity and Tags tabs. Keep the IDs, headings, date cells and schedule history intact. The workbook contains your notes and links. Store it somewhere private.
 
-Excel backups include unused tags too. Restoring a two- or three-tab backup rebuilds tags from its problem rows. The app accepts versions 1 through 5. Use the updated app to export and restore all fields.
+Excel backups include unused tags too. Restoring a two- or three-tab backup rebuilds tags from its problem rows. The app accepts versions 1 through 6. Use the updated app to export and restore all fields.
 
-If you have added blocks, a version 5 workbook includes an **Insights** tab with code, text and image previews. Keep its hidden columns intact. They contain the original drawing strokes and image data used for restoring, including the image underneath annotations. Changing a preview picture in Excel leaves that source data unchanged. Libraries without blocks use version 4.
+If you have sketches, a version 6 workbook stores each drawing once in **Sketches**, including unattached drawings. The **Insights** tab keeps the order of blocks, shared sketch links, code, text and images. Keep the hidden columns in both tabs intact. They contain the original strokes, image data and link IDs. Changing a preview picture in Excel leaves that source data unchanged. Libraries without sketches use version 5 for other blocks or version 4 for plain notes. Restoring older inline drawings adds them to the gallery.
 
 **Restore from Excel** validates the workbook and previews the number of records. Confirming replaces the library and first saves the previous database in the adjacent `Backups` folder. To recover that copy, close the app, keep a copy of the current database, then copy your chosen backup to the data folder as `MemoPatterns.sqlite`. The older two-tab example in `outputs` contains fictional data and starts daily tracking at its export date.
 
@@ -76,7 +89,7 @@ Use Windows x64 and Node.js 24. From the project folder run `npm ci`, then `npm 
 
 - `npm test` checks schedules, SQLite persistence, tag migration, theme and visibility preferences, restore validation and workbook round trips.
 - `npm run smoke` runs Electron against a separate database in `.qa` and captures screenshots.
-- `npm run smoke:insights` draws and edits a sketch, simulates image paste, checks code highlighting and restores a rich workbook in a test profile. Add `-- --packaged --versioned` for the side-by-side build.
+- `npm run smoke:insights` draws, shares, copies and detaches sketches, simulates image paste, checks code highlighting and restores a rich workbook in a test profile. Add `-- --packaged --versioned` for the side-by-side build.
 - `npm run package` creates the application folder and ZIP in `dist`. Close any running copy from that folder before rebuilding.
 - `npm run package -- --versioned` puts the app under its version number and updates the ZIP. Test this build with `npm run smoke -- --packaged --versioned`.
 - `node scripts/catalog.cjs` refreshes the bundled problem index from the public lists. This optional build step requires internet access. Normal builds and use of the app work offline.

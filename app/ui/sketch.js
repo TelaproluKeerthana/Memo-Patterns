@@ -39,14 +39,15 @@ function drawStroke(ctx,s){
   ctx.restore();
 }
 
-async function sketchEditor(original,save){
+async function sketchEditor(original,save,{standalone=false}={}){
+  if($('#sketch-editor[open]'))return;
   const source=original?.type==='image'?original.png:original?.background;
   let background;
   if(source){
     background=new Image();
     background.src='data:image/png;base64,'+source;
     await background.decode();
-    if(!modal.open)return;
+    if((!standalone&&!modal.open)||$('#sketch-editor[open]'))return;
   }
   const tools=[
     ['pen','PenLine','Pen'],['line','Minus','Line'],['arrow','MoveUpRight','Arrow'],
@@ -57,7 +58,14 @@ async function sketchEditor(original,save){
   const dialog=document.createElement('dialog');
   dialog.id='sketch-editor';
   dialog.setAttribute('aria-labelledby','sketch-title');
-  dialog.innerHTML='<div class="heading"><h2 id="sketch-title">'+(source?'Annotate image':original?'Edit sketch':'New sketch')+'</h2>'+
+  const linked=original?.sketchId&&data.sketches.find(s=>s.id===original.sketchId);
+  const count=linked?.problemIds.length;
+  const heading=original?.type==='image'?'Annotate image':original&&(!standalone||linked)?'Edit sketch':'New sketch';
+  const submitLabel=standalone?'Save sketch':original?'Apply changes':'Insert sketch';
+  dialog.innerHTML='<div class="heading"><h2 id="sketch-title">'+heading+'</h2>'+
+    '<input class="sketch-name" aria-label="Sketch name" maxlength="300" placeholder="Sketch name (optional)" value="'+esc(original?.title)+'">'+
+    (count?'<span class="chip blue shared-count">'+icon('Link2')+count+' linked problem'+(count===1?'':'s')+'</span>':'')+
+    (linked?'<label class="copy-sketch"><input type="checkbox">Make a copy</label>':'')+
     '<button class="ghost" aria-label="Close sketch" data-cancel>'+icon('X')+'</button></div>'+
     '<div class="draw-controls"><div class="draw-tools" role="group" aria-label="Drawing tools">'+
     tools.map(([key,symbol,title])=>'<button data-tool="'+key+'" aria-label="'+title+'" title="'+title+'">'+icon(symbol)+'</button>').join('')+
@@ -68,9 +76,12 @@ async function sketchEditor(original,save){
     '<div class="label-strip" hidden><input maxlength="120" aria-label="Drawing text" placeholder="Type a label, then click where it belongs"></div>'+
     '<div class="draw-area"><div class="paper"><canvas aria-label="Drawing canvas"></canvas></div></div>'+
     '<footer><span class="sub" role="status"></span><button data-cancel>Cancel</button>'+
-    '<button class="primary" data-insert>'+(original?'Apply changes':'Insert sketch')+'</button></footer>';
+    (standalone&&!linked?'<button class="outline" data-attach>Save &amp; attach</button>':'')+
+    '<button class="primary" data-insert>'+submitLabel+'</button></footer>';
   const find=selector=>dialog.querySelector(selector);
-  const canvas=find('canvas'),ctx=canvas.getContext('2d'),label=find('input');
+  const canvas=find('canvas'),ctx=canvas.getContext('2d'),label=find('.label-strip input');
+  const name=find('.sketch-name'),copy=find('.copy-sketch input');
+  let busy=false;
   canvas.width=background?.naturalWidth||1200;
   canvas.height=background?.naturalHeight||664;
   if(background)find('.paper').prepend(background);
@@ -82,13 +93,31 @@ async function sketchEditor(original,save){
     if(active)drawStroke(ctx,active);
     find('[data-undo]').disabled=!strokes.length;
     find('[data-redo]').disabled=!redo.length;
-    find('[data-insert]').disabled=!!active||(!strokes.some(s=>s.tool!=='eraser')&&!background);
+    const empty=!strokes.some(s=>s.tool!=='eraser')&&(!background||original.type==='sketch');
+    for(const b of dialog.querySelectorAll('[data-insert],[data-attach]'))b.disabled=busy||!!active||empty;
   }
+  function hint(){
+    const help=tool==='label'?'Click the canvas to place a label.':tool==='eraser'?'Erase drawn marks.':
+      copy?.checked?(standalone?'The original will stay linked to its problems.':'Only this problem will use the copy.'):
+      count?'Edits update '+count+' linked problem'+(count===1?'':'s')+'.':
+      standalone?'Drag to draw. Ctrl+Z to undo.':'Saved in Sketches when you save the problem.';
+    find('[role=status]').textContent=help;
+  }
+  let beforeCopy;
+  if(copy)copy.onchange=()=>{
+    if(copy.checked){
+      beforeCopy=name.value;
+      name.value=copyName(beforeCopy);
+    }else if(name.value===copyName(beforeCopy))name.value=beforeCopy;
+    if(count)find('.shared-count').hidden=copy.checked;
+    find('[data-insert]').textContent=copy.checked?(standalone?'Save copy':'Use copy'):submitLabel;
+    hint();
+  };
   function selectTool(next){
     tool=next;
     for(const b of dialog.querySelectorAll('[data-tool]'))b.setAttribute('aria-pressed',String(b.dataset.tool===tool));
     find('.label-strip').hidden=tool!=='label';
-    find('[role=status]').textContent=tool==='label'?'Click the canvas to place a label.':tool==='eraser'?'Erase drawn marks.':'Drag to draw. Ctrl+Z to undo.';
+    hint();
     if(tool==='label')label.focus();
   }
   for(const b of dialog.querySelectorAll('[data-tool]'))b.onclick=()=>selectTool(b.dataset.tool);
@@ -116,7 +145,7 @@ async function sketchEditor(original,save){
     paint();
   }
   canvas.onpointerdown=e=>{
-    if(e.button!==0||active)return;
+    if(e.button!==0||active||busy)return;
     if(tool==='label'&&!label.value.trim()){label.focus();return;}
     const size=Number(find('select').value);
     active={tool,color,size:tool==='eraser'?size*6:size,points:point(e)};
@@ -151,27 +180,41 @@ async function sketchEditor(original,save){
   find('[data-undo]').onclick=()=>transfer(strokes,redo);
   find('[data-redo]').onclick=()=>transfer(redo,strokes);
   dialog.onkeydown=e=>{
-    if(e.target===label||!(e.ctrlKey||e.metaKey))return;
+    if(e.target===label||e.target===name||!(e.ctrlKey||e.metaKey))return;
     const key=e.key.toLowerCase();
     if(key==='z'||key==='y'){
       e.preventDefault();
       if(key==='y'||e.shiftKey)transfer(redo,strokes);else transfer(strokes,redo);
     }
   };
-  find('[data-insert]').onclick=()=>{
-    if(!strokes.length&&source)save({type:'image',png:source});
-    else{
-      const result=document.createElement('canvas');
-      result.width=canvas.width;result.height=canvas.height;
-      const combined=result.getContext('2d');
-      combined.fillStyle='#fff';combined.fillRect(0,0,result.width,result.height);
-      if(background)combined.drawImage(background,0,0);
-      combined.drawImage(canvas,0,0);
-      save({type:'sketch',png:result.toDataURL('image/png').split(',')[1],strokes,background:source});
+  async function insert(attach){
+    if(busy||active)return;
+    busy=true;
+    paint();
+    try{
+      let drawing;
+      if(!strokes.length&&source)drawing={type:'image',png:source};
+      else{
+        const result=document.createElement('canvas');
+        result.width=canvas.width;result.height=canvas.height;
+        const combined=result.getContext('2d');
+        combined.fillStyle='#fff';combined.fillRect(0,0,result.width,result.height);
+        if(background)combined.drawImage(background,0,0);
+        combined.drawImage(canvas,0,0);
+        drawing={type:'sketch',png:result.toDataURL('image/png').split(',')[1],strokes,background:source,title:name.value.trim()};
+        if(linked&&!copy.checked)Object.assign(drawing,{sketchId:linked.id,edited:true});
+      }
+      await save(drawing,attach);
+      dialog.close();
+    }catch(e){
+      busy=false;paint();
+      find('[role=status]').textContent=e.message;
     }
-    dialog.close();
-  };
-  for(const b of dialog.querySelectorAll('[data-cancel]'))b.onclick=()=>dialog.close();
+  }
+  find('[data-insert]').onclick=()=>insert(false);
+  if(find('[data-attach]'))find('[data-attach]').onclick=()=>insert(true);
+  dialog.oncancel=e=>{if(busy)e.preventDefault();};
+  for(const b of dialog.querySelectorAll('[data-cancel]'))b.onclick=()=>{if(!busy)dialog.close();};
   dialog.onclose=()=>dialog.remove();
   document.body.append(dialog);
   selectTool('pen');paint();dialog.showModal();

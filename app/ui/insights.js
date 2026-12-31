@@ -128,6 +128,20 @@ function attachInsightEditor(f,initial=[]){
       card.append(field);
     }else{
       card.append(imagePreview(block));
+      if(block.type==='sketch'){
+        const title=bar.querySelector('strong');
+        title.textContent=block.title||'New sketch';
+        title.title=title.textContent;
+        if(block.sketchId){
+          card.dataset.sketch=block.sketchId;
+          const tag=document.createElement('span');
+          tag.className='chip blue';
+          tag.innerHTML=icon('Link2')+'Linked';
+          tag.title='Edits apply everywhere this sketch is linked. Choose Make a copy in the editor for a separate version.';
+          bar.insertBefore(tag,actions);
+          if(!block.edited)card.read=()=>({type:'sketch',sketchId:block.sketchId});
+        }
+      }
       const caption=block.type==='image'?'Annotate':'Edit sketch';
       const edit=blockButton('Pencil',caption,caption);
       edit.onclick=()=>sketchEditor(block,updated=>{
@@ -138,6 +152,10 @@ function attachInsightEditor(f,initial=[]){
       actions.append(edit);
     }
     const up=blockButton('ArrowUp','Move block up'),down=blockButton('ArrowDown','Move block down'),remove=blockButton('Trash2','Remove block');
+    if(block.sketchId){
+      remove.title='Detach from this problem and keep in Sketches';
+      remove.setAttribute('aria-label',remove.title);
+    }
     up.className='move-up';down.className='move-down';remove.className='remove-block';
     up.onclick=()=>{card.previousElementSibling?.before(card);reorder();card.scrollIntoView({block:'nearest'});};
     down.onclick=()=>{card.nextElementSibling?.after(card);reorder();card.scrollIntoView({block:'nearest'});};
@@ -149,13 +167,17 @@ function attachInsightEditor(f,initial=[]){
         list.insertBefore(removed.card,removed.next?.parentNode===list?removed.next:null);
         removed=null;status.replaceChildren();reorder();card.scrollIntoView({block:'nearest'});
       };
-      status.replaceChildren(blockNames[block.type]+' removed',undo);
+      status.replaceChildren(block.sketchId?'Sketch detached':blockNames[block.type]+' removed',undo);
       undo.focus();
     };
     actions.append(up,down,remove);
     return card;
   }
   function append(block){
+    if(block.sketchId&&removed?.card.dataset.sketch===block.sketchId){
+      removed=null;
+      status.replaceChildren();
+    }
     const card=createCard(block);
     list.append(card);reorder();
     card.scrollIntoView({block:'nearest'});
@@ -172,6 +194,10 @@ function attachInsightEditor(f,initial=[]){
   };
   root.querySelector('[data-add=text]').onclick=()=>append({type:'text',text:''});
   root.querySelector('[data-add=sketch]').onclick=()=>sketchEditor(null,append).catch(error);
+  root.querySelector('[data-add=saved]').onclick=()=>{
+    const used=new Set([...list.querySelectorAll('[data-sketch]')].map(card=>card.dataset.sketch));
+    pickSketch(used,append);
+  };
   root.querySelector('[data-add=image]').onclick=()=>picker.click();
   async function insertFiles(files){
     pending++;

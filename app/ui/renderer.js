@@ -65,17 +65,27 @@ function navigate(next){
   render();
 }
 function render(){
+  $('#screen').stopPreviews?.();
+  delete $('#screen').stopPreviews;
   const today=page==='today';
   updateDisplay();
   const queue=data.problems.filter(due);
-  $('#title').textContent=today?'Today':page==='tags'?'Tags':'Library';
-  $('#subtitle').textContent=today?date(data.today,true):page==='tags'?'Manage the labels you use across your library.':data.problems.length+' saved problem'+(data.problems.length===1?'':'s');
+  $('#title').textContent={today:'Today',tags:'Tags',sketches:'Sketches',library:'Library'}[page];
+  $('#subtitle').textContent={
+    today:date(data.today,true),
+    tags:'Manage the labels you use across your library.',
+    sketches:'Draw an idea and attach it to problems whenever you’re ready.',
+    library:data.problems.length+' saved problem'+(data.problems.length===1?'':'s')
+  }[page];
+  $('header [data-act=add]').className=page==='sketches'?'outline':'primary';
+  $('header [data-act=new-sketch]').hidden=page!=='sketches';
   $('#badge').textContent=queue.length||'';
   document.querySelectorAll('nav button').forEach(b=>{
     b.classList.toggle('active',b.dataset.act===page);
     if(b.dataset.act===page)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
   });
   if(today)renderToday(queue);
+  else if(page==='sketches')renderSketches();
   else if(page==='tags')renderTags();
   else renderLibrary();
 }
@@ -255,11 +265,11 @@ function form(p={}){
         <div class="insight-list"></div>
         <div class="block-status" role="status"></div>
         <div class="insert-bar" role="group" aria-label="Add to key insight">
-          <button type="button" data-add="sketch">${icon('PenLine')}Sketch</button>
+          <button type="button" data-add="sketch">${icon('PenLine')}Draw new</button>
+          <button type="button" data-add="saved">${icon('NotebookPen')}Saved sketches</button>
           <button type="button" data-add="image" title="Choose an image or paste one with Ctrl+V">${icon('Image')}Image</button>
           <button type="button" data-add="code" title="Insert code block (Ctrl+Shift+K)" aria-keyshortcuts="Control+Shift+K">${icon('CodeXml')}Code block</button>
           <button type="button" data-add="text">${icon('Type')}Text</button>
-          <span class="sub">Ctrl+V to paste images</span>
           <input type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" hidden multiple>
         </div>
       </div>
@@ -359,7 +369,8 @@ async function handle(b){
     p={...p,blocks};
   }
   switch(action){
-    case 'today':case 'library':case 'tags':navigate(action);break;
+    case 'today':case 'library':case 'tags':case 'sketches':navigate(action);break;
+    case 'new-sketch':await openSketch();break;
     case 'clear':case 'archived':Object.assign(filters,{search:'',source:'',pattern:'',difficulty:'',status:action==='archived'?'Archived':'Active'});navigate('library');break;
     case 'close':modal.close();break;
     case 'add':form();break;
@@ -400,7 +411,10 @@ document.addEventListener('click',e=>{
   if(b&&!b.disabled){b.disabled=true;handle(b).catch(error).finally(()=>b.disabled=false);}
 });
 window.addEventListener('keydown',event=>{
-  if(event.ctrlKey&&event.key.toLowerCase()==='n'&&!modal.open){event.preventDefault();form();}
+  if(event.ctrlKey&&event.key.toLowerCase()==='n'&&!$('dialog[open]')){
+    event.preventDefault();
+    form();
+  }
 });
 function checkDay(){
   if(data&&data.today!==todayLocal()){

@@ -1,22 +1,26 @@
 'use strict';
 
 const { DatabaseSync } = require('node:sqlite');
+const fs=require('node:fs');
+const path=require('node:path');
 const { randomUUID } = require('node:crypto');
 const { TagCatalog } = require('./tags.cjs');
-const {validateBlocks}=require('./insights.cjs');
+const Sketches=require('./sketches.cjs');
 const { localDay, isDay, add, advance, ratings, details, clean, sameProblem, dayState } = require('./schedule.cjs');
 
 // Older releases insert whole rows into problems. Keep additional notes separate
 // so an existing library remains usable when switching between builds.
-const problemRows=`SELECT p.*, EXISTS(SELECT 1 FROM insight_blocks WHERE problem=p.id) AS hasBlocks,
+const problemRows=`SELECT p.*, (EXISTS(SELECT 1 FROM insight_blocks WHERE problem=p.id)
+  OR EXISTS(SELECT 1 FROM problem_sketches WHERE problem=p.id)) AS hasBlocks,
   COALESCE(n.approach,'') AS approach,
   COALESCE(n.complexity,'') AS complexity, COALESCE(n.recognition,'') AS recognition
   FROM problems p LEFT JOIN problem_notes n ON n.problem=p.id`;
 
 class Store {
-  constructor(path, clock = localDay) {
+  constructor(file, clock = localDay) {
     this.clock = clock;
-    this.db = new DatabaseSync(path);
+    this.file=file;
+    this.db = new DatabaseSync(file);
     this.db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=4000; PRAGMA journal_mode=DELETE;');
     this.db.exec([
       'CREATE TABLE IF NOT EXISTS problems (id TEXT PRIMARY KEY, title TEXT NOT NULL, source TEXT NOT NULL, due TEXT NOT NULL, interval INTEGER NOT NULL, solved TEXT NOT NULL, status TEXT NOT NULL, difficulty TEXT, patterns TEXT, insight TEXT, mistake TEXT, url TEXT, prompt TEXT) STRICT',
@@ -31,6 +35,14 @@ class Store {
       'CREATE TABLE IF NOT EXISTS activity (day TEXT PRIMARY KEY, fresh INTEGER NOT NULL, carry INTEGER NOT NULL, completed INTEGER NOT NULL, ids TEXT NOT NULL) STRICT'
     ].join(';'));
     this.tags=new TagCatalog(this);
+    const migrate=!this.one("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sketches'");
+    const legacy=migrate?this.all("SELECT problem FROM insight_blocks WHERE EXISTS (SELECT 1 FROM json_each(content) WHERE json_extract(value,'$.type')='sketch')"):[];
+    if(legacy.length&&file!==':memory:')this.backupBefore('sketch upgrade');
+    this.transaction(()=>{
+      this.sketches=new Sketches(this);
+      // Promote old inline drawings once, keeping the entire migration atomic.
+      for(const {problem} of legacy)this.saveBlocks(problem,this.blocks(problem));
+    });
   }
   close() { this.db.close(); }
   theme(){
@@ -126,12 +138,12 @@ class Store {
       return {id};
     });
   }
-  blocks(id){
+  blocks(id,mode='plain'){
     const row=this.one('SELECT content FROM insight_blocks WHERE problem=?',id);
-    return row?JSON.parse(row.content):[];
+    return this.sketches.merge(id,row?JSON.parse(row.content):[],mode);
   }
   saveBlocks(id,blocks){
-    const validated=validateBlocks(blocks);
+    const validated=this.sketches.split(id,blocks);
     if(!validated.length)this.run('DELETE FROM insight_blocks WHERE problem=?',id);
     else this.run('INSERT OR REPLACE INTO insight_blocks VALUES (?,?)',id,JSON.stringify(validated));
   }
@@ -182,7 +194,7 @@ class Store {
       const problems=this.all(problemRows+' ORDER BY p.due,p.title COLLATE NOCASE,p.id');
       // Fetch large media only for an individual problem or a complete export.
       if(forExport)for(const p of problems){
-        if(p.hasBlocks)p.blocks=this.blocks(p.id);
+        if(p.hasBlocks)p.blocks=this.blocks(p.id,'references');
         delete p.hasBlocks;
       }
       const reviews=this.all('SELECT * FROM reviews ORDER BY day DESC,rowid DESC');
@@ -191,7 +203,7 @@ class Store {
         for(const a of activity) a.state=dayState(a,today);
         for(const p of problems) p.options=ratings.map(rating=>({rating,next:add(today,advance(p.interval,rating))}));
       }
-      const snapshot={today,problems,reviews,activity,tags:this.tags.list()};
+      const snapshot={today,problems,reviews,activity,tags:this.tags.list(),sketches:this.sketches.list(forExport)};
       if(!forExport){
         snapshot.visibility=this.visibility();
         snapshot.theme=this.theme();
@@ -200,9 +212,16 @@ class Store {
     });
   }
   backup(path) { this.run('VACUUM INTO ?',path); }
+  backupBefore(reason){
+    const dir=path.join(path.dirname(this.file),'Backups');
+    fs.mkdirSync(dir,{recursive:true});
+    const stamp=new Date().toISOString().replace(/[:.]/g,'-');
+    this.backup(path.join(dir,'Before '+reason+' '+stamp+'.sqlite'));
+  }
   replace(data) {
     this.transaction(()=>{
-      this.db.exec('DELETE FROM reviews; DELETE FROM problems; DELETE FROM activity; DELETE FROM tags;');
+      this.db.exec('DELETE FROM reviews; DELETE FROM problems; DELETE FROM sketches; DELETE FROM activity; DELETE FROM tags;');
+      for(const sketch of data.sketches||[])this.sketches.save(sketch,sketch.updated);
       for(const tag of data.tags||[]) this.tags.register(tag.kind,tag.name);
       for(const p of data.problems) this.insertProblem(p);
       for(const r of [...data.reviews].reverse()) this.insertReview(r);

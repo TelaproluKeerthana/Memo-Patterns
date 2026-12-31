@@ -7,9 +7,11 @@
 <title>MemoPatterns</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="insights.css">
+<link rel="stylesheet" href="sketches.css">
 <script src="prism.js" defer data-manual></script>
 <script src="sketch.js" defer></script>
 <script src="insights.js" defer></script>
+<script src="sketches.js" defer></script>
 <script src="tag-controls.js" defer></script>
 <script src="renderer.js" defer></script>
 </head>
@@ -19,6 +21,7 @@
   <nav aria-label="Pages">
     <button data-act="today" class="active"><i data-icon="CalendarDays"></i>Today <span id="badge"></span></button>
     <button data-act="library"><i data-icon="LibraryBig"></i>Library</button>
+    <button data-act="sketches"><i data-icon="NotebookPen"></i>Sketches</button>
     <button data-act="tags"><i data-icon="Tags"></i>Tags</button>
   </nav>
   <div class="bottom">
@@ -46,6 +49,7 @@
         </div>
       </div>
       <button class="primary" data-act="add" title="Add problem (Ctrl+N)"><i data-icon="Plus"></i>Add problem</button>
+      <button class="primary" data-act="new-sketch" hidden><i data-icon="PenLine"></i>New sketch</button>
     </div>
   </header>
   <div id="screen"></div>

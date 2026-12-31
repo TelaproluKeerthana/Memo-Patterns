@@ -1,0 +1,61 @@
+/* Saved sketches use the same preview proportions in the gallery and picker. */
+.sketch-filters{display:flex;align-items:center;gap:12px;margin-bottom:20px}
+.sketch-filters select{width:175px}
+.sketch-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(263px,1fr));gap:18px}
+.sketch-grid>p{grid-column:1/-1;text-align:center;padding:50px 0}
+.sketch-card{min-width:0;background:var(--surface);border-radius:14px;overflow:hidden;border:1px solid var(--rule)}
+.sketch-card:hover{border-color:var(--border)}
+.sketch-thumb{position:relative;width:100%;aspect-ratio:1200/664;padding:0;background:white;border-radius:0;cursor:zoom-in;border-bottom:1px solid var(--rule)}
+.sketch-thumb:hover{background:white}
+.sketch-thumb:focus-visible{outline-offset:-4px}
+.sketch-thumb img{position:absolute;inset:0;object-fit:contain;width:100%;height:100%}
+.sketch-thumb span{position:absolute;right:10px;top:10px;display:grid;place-items:center;padding:7px;color:white;background:#172841db;border-radius:8px;opacity:0}
+.sketch-thumb:is(:hover,:focus-visible) span,#sketch-picker .sketch-thumb span{opacity:1}
+.sketch-info{padding:13px 15px;cursor:zoom-in}
+header [data-act=add].outline{padding:11px 14px}
+.sketch-info .sub{margin-top:5px;gap:5px;min-height:17px}
+.sketch-info .sub svg{width:15px;height:15px;color:var(--blue)}
+.sketch-info h3,.sketch-info span,.block-bar strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.sketch-actions{display:flex;align-items:center;gap:1px;border-top:1px solid var(--divider);padding:7px}
+.sketch-actions button{font-size:13px;padding:8px;gap:5px;color:var(--secondary)}
+.sketch-actions button.link{color:var(--blue);margin-right:auto}
+.sketch-actions button svg,.sketch-thumb span svg{width:16px;height:16px}
+.sketch-actions button:last-child:enabled:hover{color:var(--coral)}
+.sketch-actions button:disabled{opacity:.38}
+.sketch-empty{text-align:center;padding:64px 18px}
+.sketch-empty div{width:62px;height:62px;border-radius:18px;margin:0 auto 18px;background:var(--blue-soft);color:var(--blue);display:grid;place-items:center}
+.sketch-empty svg{width:27px;height:27px}
+.sketch-empty p{max-width:420px;line-height:1.6;margin:8px auto 18px}
+.sketch-empty button svg{width:17px;height:17px}
+#sketch-picker{width:min(804px,95vw)}
+#sketch-picker .sketch-grid{grid-template-columns:repeat(3,minmax(0,1fr));max-height:56vh;overflow:auto;padding:3px;gap:12px;scrollbar-width:thin}
+#sketch-picker .sketch-thumb{cursor:pointer}
+#sketch-picker .sketch-card:has(:enabled):hover{border-color:var(--blue)}
+#sketch-picker .sketch-thumb:disabled{cursor:default}
+#sketch-picker .sketch-info{padding:10px 12px;cursor:pointer}
+#sketch-picker .sketch-card:has(:disabled) .sketch-info{cursor:default}
+#sketch-picker .sketch-info h3{font-size:14px}
+.sketch-link-title{display:flex;align-items:center;gap:9px;overflow-wrap:anywhere}
+.sketch-link-title svg{color:var(--blue)}
+.sketch-targets{max-height:40vh;overflow:auto;scrollbar-width:thin}
+.sketch-targets:empty{display:none}
+.sketch-targets label{cursor:pointer;display:flex;align-items:center;gap:12px;padding:11px;border-radius:8px;overflow-wrap:anywhere}
+.sketch-targets label:has(:disabled){cursor:default;opacity:.65}
+.sketch-targets label:hover{background:var(--hover)}
+.sketch-targets label:has(:checked){background:var(--blue-soft)}
+.sketch-targets .meta{display:block;font-weight:400}
+.sketch-targets input,.copy-sketch input{margin:0;width:16px;height:16px;flex:none;accent-color:var(--blue)}
+#sketch-title{flex:none}
+.shared-count svg{width:15px}
+#sketch-editor .sketch-name{max-width:430px;margin-right:auto;padding:7px 11px}
+.copy-sketch{display:flex;align-items:center;cursor:pointer;white-space:nowrap;flex:none;padding:7px}
+.block-bar .chip{font-size:11px;flex:none;padding:3px 6px}
+.block-bar .chip svg{width:13px;height:13px}
+#insight-editor .insert-bar{justify-content:space-between}
+@media(max-height:690px){
+  aside{padding-top:17px;overflow:auto}
+  .brand{margin-bottom:18px}
+  aside button{padding-block:9px}
+  .bottom button{padding-block:9px}
+  .local{margin-top:10px;padding-block:11px}
+}
