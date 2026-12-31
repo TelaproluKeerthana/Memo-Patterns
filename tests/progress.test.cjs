@@ -45,6 +45,31 @@ test('Theme defaults to Midnight on upgrade and stays local through restart and 
   reopened.setTheme('midnight');
   assert.deepEqual(reopened.snapshot(true),progress);
 });
+test('Tiger Aqua upgrades either saved theme and stays local across restart and restore',t=>{
+  for(const original of ['classic','midnight']){
+    const file=path.join(folder(),'appearance.sqlite');
+    const open=()=>new Store(file,()=>'2026-12-29');
+    const previous=open();
+    previous.save({title:'Binary trees',source:'Book',solved:'2026-12-26',insight:'Check both bounds.'});
+    const progress=previous.snapshot(true);
+    previous.db.exec("DROP TABLE appearance; CREATE TABLE appearance (id INTEGER PRIMARY KEY CHECK(id=1), theme TEXT NOT NULL CHECK(theme IN ('midnight','classic'))) STRICT");
+    previous.run('INSERT INTO appearance VALUES (1,?)',original);
+    previous.close();
+    const upgraded=open();
+    assert.equal(upgraded.theme(),original);
+    upgraded.setTheme('aqua');
+    assert.throws(()=>upgraded.setTheme('unknown'),/Choose/);
+    upgraded.close();
+    const restarted=open();
+    t.after(()=>restarted.close());
+    assert.equal(restarted.snapshot().theme,'aqua');
+    assert.deepEqual(restarted.snapshot(true),progress);
+    restarted.replace(parseWorkbook(buildWorkbook(progress),'2026-12-29'));
+    assert.equal(restarted.theme(),'aqua');
+    restarted.setTheme('classic');
+    assert.equal(restarted.theme(),'classic');
+  }
+});
 test('Local date arithmetic and all rating transitions',()=>{
   assert.equal(add('2024-02-28',1),'2024-02-29');
   assert.equal(add('2026-12-31',1),'2027-01-01');

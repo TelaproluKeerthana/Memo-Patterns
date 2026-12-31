@@ -30,8 +30,6 @@ class Store {
       'CREATE TABLE IF NOT EXISTS insight_blocks (problem TEXT PRIMARY KEY REFERENCES problems(id) ON DELETE CASCADE, content TEXT NOT NULL) STRICT',
       'CREATE TABLE IF NOT EXISTS tag_visibility (id INTEGER PRIMARY KEY CHECK(id=1), difficulty INTEGER NOT NULL, patterns INTEGER NOT NULL) STRICT',
       'INSERT OR IGNORE INTO tag_visibility VALUES (1,1,1)',
-      "CREATE TABLE IF NOT EXISTS appearance (id INTEGER PRIMARY KEY CHECK(id=1), theme TEXT NOT NULL CHECK(theme IN ('midnight','classic'))) STRICT",
-      "INSERT OR IGNORE INTO appearance VALUES (1,'midnight')",
       'CREATE TABLE IF NOT EXISTS activity (day TEXT PRIMARY KEY, fresh INTEGER NOT NULL, carry INTEGER NOT NULL, completed INTEGER NOT NULL, ids TEXT NOT NULL) STRICT'
     ].join(';'));
     this.tags=new TagCatalog(this);
@@ -39,17 +37,28 @@ class Store {
     const legacy=migrate?this.all("SELECT problem FROM insight_blocks WHERE EXISTS (SELECT 1 FROM json_each(content) WHERE json_extract(value,'$.type')='sketch')"):[];
     if(legacy.length&&file!==':memory:')this.backupBefore('sketch upgrade');
     this.transaction(()=>{
+      this.initAppearance();
       this.sketches=new Sketches(this);
       // Promote old inline drawings once, keeping the entire migration atomic.
       for(const {problem} of legacy)this.saveBlocks(problem,this.blocks(problem));
     });
   }
   close() { this.db.close(); }
+  initAppearance(){
+    // The original CHECK only allowed two themes. Preserve the saved choice
+    // when replacing that constraint, including on an existing installation.
+    const schema=this.one("SELECT sql FROM sqlite_master WHERE type='table' AND name='appearance'");
+    if(schema?.sql.includes("'aqua'"))return;
+    if(schema)this.db.exec('ALTER TABLE appearance RENAME TO previous_appearance');
+    this.db.exec("CREATE TABLE appearance (id INTEGER PRIMARY KEY CHECK(id=1), theme TEXT NOT NULL CHECK(theme IN ('midnight','classic','aqua'))) STRICT");
+    if(schema)this.db.exec('INSERT INTO appearance SELECT id,theme FROM previous_appearance; DROP TABLE previous_appearance');
+    this.db.exec("INSERT OR IGNORE INTO appearance VALUES (1,'midnight')");
+  }
   theme(){
     return this.one('SELECT theme FROM appearance WHERE id=1').theme;
   }
   setTheme(theme){
-    if(theme!=='classic' && theme!=='midnight')throw Error('Choose Midnight or Classic.');
+    if(!['classic','midnight','aqua'].includes(theme))throw Error('Choose Midnight, Classic or Tiger Aqua.');
     this.run('UPDATE appearance SET theme=? WHERE id=1',theme);
     return theme;
   }

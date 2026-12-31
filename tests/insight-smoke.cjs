@@ -182,8 +182,10 @@ app.whenReady().then(async()=>{
   await wait('document.querySelector("#toast").textContent.includes("Restored")');
   assert.deepEqual(store.blocks(id),edited);
   win.setSize(865,650);
+  await click('[data-act=settings]');
   await click('#themes [value=classic]');
   await wait('!matchMedia("(prefers-color-scheme: dark)").matches');
+  await click('#modal footer [data-act=close]');
   await click('[data-act=library]');
   await click('[data-act=info]');
   await wait('document.querySelector("#modal code")');
@@ -204,7 +206,15 @@ app.whenReady().then(async()=>{
   await wait('[...document.querySelectorAll(".sketch-thumb img")].every(i=>i.naturalWidth>0)');
   assert.ok(await js('document.querySelector("main").scrollWidth<=document.querySelector("main").clientWidth'));
   await screenshot('sketches-narrow');
+  await click('[data-act=settings]');
+  await click('#themes [value=aqua]');
+  await wait('document.documentElement.dataset.theme==="aqua"');
+  await click('#modal footer [data-act=close]');
+  await screenshot('aqua-sketches');
+  await click('[data-act=settings]');
   await click('#themes [value=midnight]');
+  await wait('document.documentElement.dataset.theme==="midnight"');
+  await click('#modal footer [data-act=close]');
   win.setContentSize(1174,811);
   await pause(250);
   await click('[data-act=new-sketch]');

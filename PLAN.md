@@ -24,6 +24,8 @@ A simple desktop app for reviewing coding problems from any platform, book, clas
 
 **Tag visibility** on Today and Library independently controls the pattern and difficulty labels in library rows, problem details and revealed review notes. Store these preferences locally across restarts. Keep all tags available for editing, filtering and backup regardless of visibility.
 
+**Settings** opens from the sidebar or with **Ctrl+,**. Show theme previews only in **Appearance**. Apply Midnight, Classic or Tiger Aqua immediately. Preserve the existing local choice during upgrades and restores, and use Midnight by default for new installations.
+
 **Add problem** is available from any page. Enter a title and source, with the first solved date defaulting to today. Pasting an optional link suggests a title and source, plus an available difficulty from the offline catalog. Preserve manual edits and accept arbitrary sources. Require a nonblank key insight on both add and edit. Pattern tags, approach, complexity, pattern recognition, mistakes and the prompt are optional. Keep solution notes hidden until reveal.
 
 **Duplicate handling.** Match known link variants by platform and problem key where available, such as a LeetCode slug or CSES task number. For any other site, preserve the link including query parameters that may identify the problem. For matching links or matching source and title, offer to open the existing question. Allow distinct questions with the same title. Keep a permanent app ID independent of the title, source or URL.

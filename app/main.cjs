@@ -11,7 +11,7 @@ const {problemDetails}=require('./problem-links.cjs');
 function applyTheme(theme){
   const dark=theme==='midnight';
   nativeTheme.themeSource=dark?'dark':'light';
-  return dark?'#0e1522':'#f5f7fb';
+  return dark?'#0e1522':theme==='aqua'?'#ededed':'#f5f7fb';
 }
 
 function createDesktop({dir=app.getPath('userData'),visible=true,dialogs=dialog}={}) {

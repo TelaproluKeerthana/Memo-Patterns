@@ -40,12 +40,24 @@ app.whenReady().then(async()=>{
   const errors=[];
   async function checkTheme(theme){
     const dark=theme==='midnight';
-    await wait(`document.querySelector('#themes input:checked')?.value==='${theme}' &&
+    await wait(`document.documentElement.dataset.theme==='${theme}' &&
       matchMedia('(prefers-color-scheme: dark)').matches===${dark} &&
-      getComputedStyle(document.documentElement).backgroundColor==='${dark?'rgb(14, 21, 34)':'rgb(245, 247, 251)'}'`);
+      getComputedStyle(document.documentElement).backgroundColor==='${dark?'rgb(14, 21, 34)':theme==='aqua'?'rgb(237, 237, 237)':'rgb(245, 247, 251)'}'`);
     assert.equal(store.theme(),theme);
     assert.equal(await js("getComputedStyle(document.querySelector('.panel')).backgroundColor"),
       dark?'rgb(24, 34, 53)':'rgb(255, 255, 255)');
+  }
+  async function chooseTheme(theme,capture=false){
+    assert.equal(await js('document.querySelectorAll("aside [name=theme],main [name=theme]").length'),0);
+    await act('settings');
+    await wait('document.querySelector("#modal[open] #themes")');
+    assert.equal(await js('document.querySelectorAll("#themes input").length'),3);
+    assert.equal(await js('document.querySelector("#themes input:checked").value'),store.theme());
+    await click('#themes [value='+theme+']');
+    await checkTheme(theme);
+    if(capture)await shot(theme+'-settings');
+    await click('#modal footer [data-act=close]');
+    await wait('!document.querySelector("#modal").open');
   }
   web.on('console-message',event=>{if(event.level==='error')errors.push(event.message);});
   web.setBackgroundThrottling(false);
@@ -134,6 +146,26 @@ app.whenReady().then(async()=>{
   await js('refresh().then(()=>document.querySelector("#toast").hidden=true)');
   await wait('document.querySelectorAll("#screen .row").length===6');
   await shot('today');
+  await chooseTheme('aqua',true);
+  await shot('aqua-today');
+  await act('review');
+  await act('reveal');
+  await shot('aqua-review');
+  await click('#modal [data-act=close]');
+  await act('library');
+  await shot('aqua-library');
+  await act('add');
+  await shot('aqua-form');
+  await click('#modal [data-act=close]');
+  await act('today');
+  await js('window.dispatchEvent(new KeyboardEvent("keydown",{key:",",ctrlKey:true}))');
+  await wait('document.querySelector("#modal[open] #themes [value=aqua]:checked")');
+  await click('#modal [data-act=close]');
+  win.setSize(865,650);
+  await shot('aqua-narrow');
+  assert.ok(await js('document.querySelector("aside").scrollHeight<=innerHeight && document.querySelector("main").scrollWidth<=document.querySelector("main").clientWidth'));
+  win.setSize(1190,850);
+  await chooseTheme('midnight',true);
   await act('tags');
   await js('document.querySelector("#toast").hidden=true');
   await shot('tags');
@@ -179,8 +211,7 @@ app.whenReady().then(async()=>{
   await shot('visibility');
   await click('#show-difficulty');
   await wait("!document.querySelector('.library-tags .chip')");
-  await click('#themes [value=classic]');
-  await checkTheme('classic');
+  await chooseTheme('classic');
   await shot('classic');
   const loaded=new Promise(resolve=>web.once('did-finish-load',resolve));
   web.reload();
@@ -218,8 +249,7 @@ app.whenReady().then(async()=>{
   await act('restore');
   await wait("document.querySelector('#toast').textContent.includes('Restored')");
   await checkTheme('classic');
-  await click('#themes [value=midnight]');
-  await checkTheme('midnight');
+  await chooseTheme('midnight');
   assert.equal(fs.readdirSync(path.join(dir,'Backups')).length,1);
   assert.equal(store.snapshot().problems.length,6);
   assert.ok(store.tags.find('Pattern','Arrays'));
@@ -256,6 +286,8 @@ app.whenReady().then(async()=>{
   await click('#map .missed');
   assert.match(await js('document.querySelector("#breakdown").innerText'),/Missed/);
   await shot('calendar');
+  await chooseTheme('aqua');
+  await shot('aqua-calendar');
   const original=store.snapshot(true);
   await act('export');
   await wait("document.querySelector('#toast').textContent.includes('exported')");
@@ -268,6 +300,12 @@ app.whenReady().then(async()=>{
   await act('restore');
   await wait("document.querySelector('#toast').textContent.includes('Restored')");
   assert.deepEqual(store.snapshot(true),original);
+  await checkTheme('aqua');
+  const reloadAqua=new Promise(resolve=>web.once('did-finish-load',resolve));
+  web.reload();
+  await reloadAqua;
+  await wait('document.querySelector("#map")');
+  await checkTheme('aqua');
   assert.deepEqual(errors,[]);
   win.close();
   console.log('Desktop smoke passed');

@@ -48,16 +48,35 @@ async function refresh(){
   render();
 }
 function selectTheme(theme){
+  document.documentElement.dataset.theme=theme;
   for(const input of document.querySelectorAll('#themes input'))input.checked=input.value===theme;
 }
-$('#themes').onchange=async event=>{
-  try{
-    data.theme=await call('theme',{theme:event.target.value});
-  }catch(e){
-    selectTheme(data.theme);
-    error(e);
-  }
-};
+function settings(){
+  const choices={midnight:'Midnight',classic:'Classic',aqua:'Tiger Aqua'};
+  const themes=Object.entries(choices).map(([key,label])=>`
+    <label class="theme-option" data-preview-theme="${key}">
+      <span class="theme-preview" aria-hidden="true">
+        <span class="preview-sidebar"></span><span class="preview-header"></span>
+        <span class="preview-queue"><i></i><i></i><i></i></span>
+      </span>
+      <span class="theme-name"><input type="radio" name="theme" value="${key}" ${key===data.theme?'checked':''}>${label}</span>
+    </label>`).join('');
+  dialog('Settings',`<div class="body">
+    <section aria-labelledby="appearance-title"><h3 id="appearance-title">Appearance</h3>
+      <div id="themes" role="radiogroup" aria-label="Theme">${themes}</div>
+    </section></div>`,
+    '<span class="sub">Changes are saved on this device.</span><button class="primary" data-act="close">Done</button>');
+  $('#themes input:checked').focus();
+  $('#themes').onchange=async event=>{
+    try{
+      data.theme=await call('theme',{theme:event.target.value});
+      selectTheme(data.theme);
+    }catch(e){
+      selectTheme(data.theme);
+      error(e);
+    }
+  };
+}
 function navigate(next){
   page=next;
   toggleDisplay(false);
@@ -80,6 +99,7 @@ function render(){
   $('header [data-act=add]').className=page==='sketches'?'outline':'primary';
   $('header [data-act=new-sketch]').hidden=page!=='sketches';
   $('#badge').textContent=queue.length||'';
+  $('nav [data-act=today]').dataset.number=Number(data.today.slice(-2));
   document.querySelectorAll('nav button').forEach(b=>{
     b.classList.toggle('active',b.dataset.act===page);
     if(b.dataset.act===page)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
@@ -371,6 +391,7 @@ async function handle(b){
   switch(action){
     case 'today':case 'library':case 'tags':case 'sketches':navigate(action);break;
     case 'new-sketch':await openSketch();break;
+    case 'settings':settings();break;
     case 'clear':case 'archived':Object.assign(filters,{search:'',source:'',pattern:'',difficulty:'',status:action==='archived'?'Archived':'Active'});navigate('library');break;
     case 'close':modal.close();break;
     case 'add':form();break;
@@ -411,6 +432,10 @@ document.addEventListener('click',e=>{
   if(b&&!b.disabled){b.disabled=true;handle(b).catch(error).finally(()=>b.disabled=false);}
 });
 window.addEventListener('keydown',event=>{
+  if(event.ctrlKey&&event.key===','&&data&&!$('dialog[open]')){
+    event.preventDefault();
+    settings();
+  }
   if(event.ctrlKey&&event.key.toLowerCase()==='n'&&!$('dialog[open]')){
     event.preventDefault();
     form();

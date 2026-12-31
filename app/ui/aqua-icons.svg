@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 32" width="128" height="32">
+  <defs>
+    <linearGradient id="paper" x2=".15" y2="1">
+      <stop stop-color="#cdd1dc"/><stop offset=".32" stop-color="white"/><stop offset="1" stop-color="#f3f5f9"/>
+    </linearGradient>
+    <linearGradient id="red" x2="0" y2="1">
+      <stop stop-color="#ffba97"/><stop offset=".37" stop-color="#fa4535"/><stop offset=".86" stop-color="#c10f07"/><stop offset="1" stop-color="#f1553b"/>
+    </linearGradient>
+    <linearGradient id="spine">
+      <stop stop-color="#0f2639" stop-opacity=".3"/><stop offset=".19" stop-color="#fff" stop-opacity=".52"/>
+      <stop offset=".47" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#09152c" stop-opacity=".4"/>
+    </linearGradient>
+    <linearGradient id="gold" x2="0" y2="1">
+      <stop stop-color="#fff7b3"/><stop offset=".5" stop-color="#ffbf03"/><stop offset="1" stop-color="#e58306"/>
+    </linearGradient>
+    <linearGradient id="tag" x2=".22" y2="1">
+      <stop stop-color="#b2ffff"/><stop offset=".46" stop-color="#37c7ed"/><stop offset=".49" stop-color="#049acb"/><stop offset="1" stop-color="#1a6cb0"/>
+    </linearGradient>
+    <g id="book">
+      <rect x="0" y="4" width="7" height="24" rx="1.4" stroke="#1c355a" stroke-opacity=".7"/>
+      <path d="M.5 8h6m-6 2h6M.5 24h6" stroke="#fff3b8" stroke-width="1.4"/>
+      <rect x="0" y="4" width="7" height="24" rx="1.4" fill="url(#spine)"/>
+    </g>
+  </defs>
+  <rect x="3" y="4.5" width="26" height="25" rx="3" fill="url(#paper)" stroke="#575c67"/>
+  <path d="M3 12V7q0-3 3-3h20q3 0 3 3v5z" fill="url(#red)" stroke="#a7221a"/>
+  <path stroke="#27364c" stroke-width="3" stroke-linecap="round" d="M9 2v5m14-5v5"/>
+  <path stroke="#ebeff3" stroke-width="1.6" stroke-linecap="round" d="M8.7 2v4m14-4v4"/>
+  <use href="#book" x="35" fill="#226ed3"/>
+  <use href="#book" x="42" fill="#e14a3d"/>
+  <use href="#book" x="51" y="1" transform="rotate(-14 54 16)" fill="#69b142"/>
+  <g transform="rotate(-8 80 16)">
+    <rect x="68" y="3" width="21" height="26" rx="2" fill="#fff7c1" stroke="#886534"/>
+    <path d="M68 9h21V5q0-2-2-2H70q-2 0-2 2z" fill="url(#gold)"/>
+    <path d="M70 13h16m-16 4h16m-16 4h16m-16 4h16" stroke="#9ab7d0"/>
+    <path d="M72 2v4m4-4v4m4-4v4m4-4v4" stroke="#576271" stroke-width="2" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(78 26) rotate(-53)">
+    <path d="M0 0l6-2.7h19v5.4H6z" stroke="#81490d" fill="#f8d6aa"/>
+    <path fill="url(#gold)" d="M6-2.5h15v5H6z"/>
+    <path d="M0 0l3-1.3v2.6z" fill="#202431"/>
+    <path d="M21-2.5h4v5h-4z" fill="#ef716b"/>
+  </g>
+  <path d="M101 5q-2 0-2 2v11l12 12q1 1 2 0l10-10q1-1 0-2L110 5z" fill="url(#gold)" stroke="#a45d10"/>
+  <path d="M105 3h9l12 12q1 1 0 2l-10 10q-1 1-2 0l-12-12V6q0-3 3-3z" stroke="#18508c" fill="url(#tag)"/>
+  <circle cx="108" cy="9" r="2.3" stroke="white" fill="#293d62"/>
+  <path d="M108 9C101-5 92 3 101 10" stroke="#647180" stroke-width="1.5" fill="none"/>
+</svg>

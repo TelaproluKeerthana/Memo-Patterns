@@ -4,9 +4,17 @@ A Windows desktop app for spaced repetition of coding problems. It works offline
 
 ## Run on Windows
 
-Open `dist\1.5.0\MemoPatterns\MemoPatterns.exe` for the side-by-side build or `dist\MemoPatterns\MemoPatterns.exe` for a standard build. Close older versions first. MemoPatterns allows one active instance on your library. If using the ZIP, extract the whole folder before opening the executable. Keep the adjacent files together. This is an unsigned x64 build. No installer or account is required.
+Open `dist\1.6.0\MemoPatterns\MemoPatterns.exe` for the side-by-side build or `dist\MemoPatterns\MemoPatterns.exe` for a standard build. Close older versions first. MemoPatterns allows one active instance on your library. If using the ZIP, extract the whole folder before opening the executable. Keep the adjacent files together. This is an unsigned x64 build. No installer or account is required.
 
-MemoPatterns opens in **Midnight** by default. Choose **Classic** at the bottom of the sidebar for a light workspace. Your theme is saved locally and stays in place when you restore an Excel backup.
+## Appearance
+
+Open **Settings** at the bottom of the sidebar or press **Ctrl+,**. Under **Appearance**, choose **Midnight** for a dark workspace, **Classic** for a light one, or **Tiger Aqua** for a Mac OS X Tiger–inspired look with blue waves, glossy buttons and pinstripes. Each selection takes effect immediately. Choose **Done** to return to your work.
+
+New libraries start in Midnight. Updating preserves your existing choice. Your theme stays on this device across restarts and Excel restores.
+
+![Theme previews in Settings with Tiger Aqua selected](docs/appearance.png)
+
+![A sample review queue in Tiger Aqua](docs/tiger-aqua.png)
 
 ## First session
 

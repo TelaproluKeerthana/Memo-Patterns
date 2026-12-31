@@ -5,7 +5,7 @@ const mark=fs.readFileSync('app/ui/mark.svg');
 const render=width=>new Resvg(mark,{fitTo:{mode:'width',value:width}}).render().asPng();
 fs.writeFileSync('app/icon.png',render(256));
 const keys='CalendarDays LibraryBig Plus ArrowUpRight Clock3 CircleCheck Check ArrowDownWideNarrow ChevronRight ChevronLeft ChevronDown FileSpreadsheet FolderOpen Download Upload Search SlidersHorizontal Pencil Archive ArchiveRestore Eye X Undo2 BookOpen ArrowRight RotateCcw History Ellipsis Link2 Layers3 CalendarCheck2 ListChecks CheckCheck AlertCircle CalendarClock NotebookPen PanelsTopLeft Database MoreHorizontal HardDrive FileDown FileUp FolderClosed CalendarRange ArrowLeft'.split(' ');
-keys.push('Tags','Tag','Trash2','Gauge','Shapes','EyeOff','Sun','Moon');
+keys.push('Tags','Tag','Trash2','Gauge','Shapes','EyeOff','Settings');
 keys.push('PenLine','Image','CodeXml','Type','ArrowUp','ArrowDown','Copy','Square','Circle','Minus','MoveUpRight','Eraser','Redo2','Maximize2');
 const icons=keys.map(name=>{
   const shapes=lucide[name].map(([el,attrs])=>'<'+el+' '+Object.entries(attrs).map(([k,v])=>k+'="'+v+'"').join(' ')+'/>').join('');

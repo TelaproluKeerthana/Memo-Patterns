@@ -1,0 +1,216 @@
+/* Tiger Aqua uses the light native palette. All custom chrome belongs to this theme. */
+:root[data-theme=aqua]{
+  color-scheme:light;
+  --canvas:#ededed;--surface:#fff;--field:#fff;--inset:#edf2f8;
+  --ink:#151b23;--secondary:#293749;--muted:#4b5c71;
+  --rule:#b0b6bd;--divider:#d9e0e8;--border:#929da9;
+  --blue:#084eab;--on-blue:#fff;--blue-soft:#d6eaff;--hover:#d8e9ff;
+  --focus:#58a6f8;--coral:#a72e14;--shadow:#10253c40;
+  --rail:#dae4f0;--rail-text:#1f3046;
+  --stripe:repeating-linear-gradient(#fafafa 0 1px,#f1f1f1 1px 3px,#f7f7f7 3px 4px);
+  --metal:linear-gradient(#f9fafc,#e3e4e7 45%,#c8cbd0);
+  --chrome-shadow:inset 0 1px #ffffffeb,0 1px 2px #34425733;
+  --aqua-gloss:linear-gradient(#e0f6ff 0%,#a4ddff 8%,#78bfff 39%,#68b2ff 46%,#368ef2 49%,#58b3ff 73%,#a7edff 100%);
+  --pearl:linear-gradient(white,#f9fafc 44%,#e0e2e6 49%,#e3e5e9 62%,white);
+  --glaze:radial-gradient(ellipse 78% 44% at 50% 4%,#fff9,transparent 98%);
+  --corner:7px;
+  font-family:"Lucida Grande","Lucida Sans Unicode","Lucida Sans","Segoe UI",sans-serif;
+  font-size:13px;
+  background-color:var(--canvas);
+
+  /* The header is a strip of blue silk over a pinstriped workspace. */
+  main{padding:0 0 28px;background:var(--stripe);scrollbar-gutter:auto}
+  header{
+    max-width:none;margin:0 0 18px;padding:15px 26px;min-height:87px;
+    background:#135bab url('aqua-waves.svg') center/100% 100%;
+    color:white;text-shadow:0 1px 3px #003279;border-bottom:1px solid #344b6e;
+    box-shadow:inset 0 1px #ffffff73,inset 0 -1px #fff6,0 1px 3px #2b374e52
+  }
+  h1{font-size:25px;letter-spacing:-.65px}
+  #subtitle{color:white;font-size:13px;margin-top:4px}
+  #screen{padding:0 24px}
+  h2{font-size:15px;letter-spacing:-.3px}
+  h3,.row .name,.row h3{font-size:14px}
+  .sub,.meta{font-size:12px}
+  #display-menu{color:var(--ink);text-shadow:none;border-radius:6px;border-color:#78889a}
+  #display-menu [role=switch]:checked{background:var(--aqua-gloss);border:1px solid #3779bf}
+  #display-menu [role=switch]:checked::after{background:white;top:2px;box-shadow:0 1px 3px #123c7599}
+  #display-menu [role=switch]{padding:0;box-shadow:inset 0 1px 3px #182e503b}
+
+  /* The source list uses a full-width selection band and small illustrated icons. */
+  aside{
+    padding:0;width:207px;background:linear-gradient(90deg,#e2eaf4,#d4e0ed);
+    border-right:1px solid #8795a6;box-shadow:inset -1px 0 #ffffffab
+  }
+  .brand{
+    width:100%;min-height:87px;padding:0 14px;margin:0 0 15px;gap:8px;
+    background:var(--metal);color:#2c323a;text-shadow:0 1px white;
+    border-bottom:1px solid #8e949d;box-shadow:var(--chrome-shadow);font-size:17px
+  }
+  .brand img{
+    border-radius:10px;filter:hue-rotate(-11deg) saturate(1.15);
+    box-shadow:inset 0 1px #fff,0 1px 2px #2a3e6c73;width:32px;height:32px
+  }
+  aside button{font-size:14px;border-radius:0;margin:0;gap:10px;padding:8px 14px;color:var(--rail-text);text-shadow:0 1px #ffffffad}
+  aside button:hover{color:var(--ink);background:#bdd3ed}
+  aside button:focus-visible{outline-offset:-3px}
+  aside button.active{
+    background:linear-gradient(#82b7ee,#5a94d6 45%,#3877c7);
+    box-shadow:inset 0 1px #658fc8,inset 0 -1px #2867ae;
+    color:white;text-shadow:0 1px 2px #164382
+  }
+  nav button svg{display:none}
+  nav button::before{
+    content:"";flex:none;width:26px;height:26px;filter:drop-shadow(0 1px 1px #0d283c40);
+    background:url('aqua-icons.svg') 0 0/104px 26px no-repeat
+  }
+  nav [data-act=today]::before{
+    content:attr(data-number) / "";color:#20232a;text-shadow:none;
+    font:700 12px/34px Arial,sans-serif;text-align:center
+  }
+  nav [data-act=library]::before{background-position-x:-26px}
+  nav [data-act=sketches]::before{background-position-x:-52px}
+  nav [data-act=tags]::before{background-position-x:-78px}
+  #badge,.counter{background:linear-gradient(#94a8bd,#697f97);border-radius:20px;color:white;box-shadow:inset 0 1px 2px #1e36544a,0 1px #fff8;text-shadow:0 1px #1c364c91;font:700 12px/18px Arial,sans-serif;padding:0 7px;min-width:20px}
+  .active #badge{background:white;color:#255fa7;text-shadow:none}
+  .caption{margin-left:16px;letter-spacing:.6px;color:#495f77;text-shadow:0 1px #fff}
+  .bottom button{font-size:13px;padding:10px 17px}
+  .bottom button svg,.local svg{color:#2963a1;filter:drop-shadow(0 1px white)}
+  .bottom [data-act=settings]{border-top:1px solid #a2b2c4;box-shadow:inset 0 1px #fffb;border-radius:0;margin-top:12px}
+  .local{margin:0;padding:14px 16px;background:var(--metal);box-shadow:inset 0 1px #fffb;border-top:1px solid #959faa;color:#364759;font-size:11px;text-shadow:0 1px white}
+
+  /* Glass and pearl buttons have a bright upper reflection and a lower rim. */
+  .primary,.outline,footer>button:not(.archive,.link,.danger),#alert button{
+    background:var(--glaze),var(--pearl);border:1px solid #7c828d;border-radius:20px;
+    color:#161b22;box-shadow:inset 0 0 2px #fff,0 1px 2px #1426444d;
+    text-shadow:0 1px 0 #ffffffc9;font-weight:550;padding:6px 15px;font-size:13px;gap:6px
+  }
+  .outline:hover,footer>button:not(.archive,.link,.danger,.primary):hover,#alert button:hover{
+    border-color:#4a78ac;background:linear-gradient(#fff,#e5f1ff 46%,#bfd9f2 52%,#f4fbff)
+  }
+  .primary,footer>button.primary,#display-button[aria-expanded=true]{
+    background:var(--glaze),var(--aqua-gloss);border:1px solid #175eae;
+    text-shadow:0 1px 1px #cff4ff;color:#031b3a;
+    box-shadow:inset 0 1px #fff9,inset 1px 0 3px #0b579e70,inset -1px 0 3px #0b579e52,0 1px 2px #001c5d5e
+  }
+  .primary:hover,footer>button.primary:hover{filter:saturate(1.18) brightness(1.065)}
+  .primary:active,.outline:active{filter:brightness(.9);box-shadow:inset 0 1px 4px #16386e80}
+  header .primary,header [data-act=add].outline,#display-button{font-size:13px;padding:8px 15px;color:#101f32}
+  .primary.small,.outline.small,.new-tag{padding:5px 12px}
+  .small svg,.primary svg,.outline svg{width:16px;height:16px}
+  .link{color:#064eac;font-weight:500}
+  .chip{padding:3px 8px;border-radius:12px;box-shadow:inset 0 0 0 1px #10284b17,inset 0 1px 1px white}
+  .chip.orange{background:linear-gradient(#fff6dc,#ffddba);color:#863910}
+  .chip.blue{background:linear-gradient(#e3f4ff,#b6daff);color:#003e83}
+  .chip.purple{background:linear-gradient(#f6edff,#dfcdfc);color:#54258e}
+  input:not([type=radio],[type=checkbox]),textarea,.tag-field,#insight-editor{
+    border-color:#93989f;border-radius:4px;box-shadow:inset 0 1px 3px #00153529
+  }
+  input[type=search]{border-radius:20px}
+  .tag-input input:not([type=radio]),#insight-editor textarea{box-shadow:none}
+  #insight-editor:focus-within,.tag-field:focus-within{box-shadow:0 0 0 2px #67b5fb}
+  select{
+    appearance:none;padding:8px 30px 8px 10px;border-color:#898d95;border-radius:6px;
+    box-shadow:var(--chrome-shadow);color:#1d2937;text-overflow:ellipsis;
+    background:
+      conic-gradient(from 135deg at 50% 0%,#102340 90deg,transparent 0) right 7px top calc(50% - 4px)/10px 5px no-repeat,
+      conic-gradient(from -45deg at 50% 100%,#102340 90deg,transparent 0) right 7px top calc(50% + 4px)/10px 5px no-repeat,
+      var(--aqua-gloss) right/24px 100% no-repeat,
+      linear-gradient(#4673ac,#4673ac) right/25px 100% no-repeat,var(--pearl)
+  }
+  select:hover{border-color:#3775b7}
+  @media(forced-colors:active){select{appearance:auto;background:none}}
+  input,select,textarea{font-size:13px}
+  input:focus,select:focus,textarea:focus,button:focus-visible{outline-color:#60adff;outline-width:2px}
+  .search svg{top:10px}
+  main,dialog,.tag-options{scrollbar-width:auto;scrollbar-color:auto}
+  & *::-webkit-scrollbar{width:13px;height:13px}
+  & *::-webkit-scrollbar-track{
+    background:linear-gradient(90deg,#c1c4c9,#e7e8ea 32%,#f8f8f9 82%,#c5c7ca);
+    box-shadow:inset 0 0 2px #5a637280
+  }
+  & *::-webkit-scrollbar-thumb{
+    border-radius:10px;border:1px solid #4f84bb;min-height:27px;
+    background:linear-gradient(90deg,#88c5fd,#c5ebff 14%,#79c5ff 41%,#469cec 47%,#85cffd 92%);
+    box-shadow:inset 0 1px 2px white
+  }
+  & *::-webkit-scrollbar-thumb:horizontal{background:var(--aqua-gloss)}
+  & *::-webkit-scrollbar-thumb:active{background:#3c85d4}
+
+  /* Small glass status lights recall the color cues of the original Aqua controls. */
+  .grid{gap:14px}
+  .metric,.panel,.sketch-card{border:1px solid #a6abb2;border-radius:var(--corner);box-shadow:0 1px 3px #35435326}
+  .metric{padding:14px 19px;gap:13px;background:linear-gradient(white,#f1f4f7);box-shadow:var(--chrome-shadow)}
+  .metric b{font-size:23px;letter-spacing:-.4px}
+  .metric span{font-size:13px;font-weight:550;color:#39424e}
+  .tile.orange{--rim:#bd4703;--shine:#ffb100;--edge:#ff7130}
+  .tile.blue{--rim:#0650ad;--shine:#4bbefe;--edge:#1472d9}
+  .tile.green{--rim:#06783e;--shine:#69e97a;--edge:#0ea658}
+  .tile.purple{--rim:#642d9b;--shine:#d19bff;--edge:#a261f0}
+  .tile{
+    width:39px;height:39px;border-radius:50%;border:1px solid var(--rim);
+    box-shadow:inset 0 -1px 2px #ffffff85,0 2px 2px #0b1f3b45;
+    background:radial-gradient(ellipse 64% 38% at 50% 13%,#fff 0%,#ffffff96 51%,transparent 54%),
+      radial-gradient(ellipse 72% 68% at 50% 105%,#ffffffb0,var(--shine) 32%,transparent 85%),
+      radial-gradient(circle at 50% 45%,var(--edge) 35%,var(--rim) 80%);color:white
+  }
+  .tile svg{width:21px;height:21px;stroke-width:2.1;filter:drop-shadow(0 1px 1.5px #0007)}
+  .panel{margin-top:17px}
+  .panel>.heading,dialog>.heading,.block-bar{
+    background:var(--metal);border-bottom:1px solid #9ba1ab;box-shadow:inset 0 1px white;
+    color:#1a222e;text-shadow:0 1px #ffffffc4
+  }
+  .panel>.heading{padding:11px 17px}
+  .panel>.heading .sub{color:#354457}
+  .panel>.row{padding:10px 17px;border-top:0;min-height:55px}
+  .panel>.row:nth-child(odd){background:#edf4fc}
+  .panel>.row:hover{background:#e0eeff}
+  .tag-group{margin-top:0}
+  .tag-group>.row{min-height:46px;padding-block:6px}
+  .empty{border-top:0;background:linear-gradient(#f4f8fe,#fff)}
+  .calendar{padding:0 17px 15px}
+  .calendar>.heading{margin:0 -17px;border-radius:6px 6px 0 0}
+  .day,.key{border-radius:2px;box-shadow:inset 0 1px 1px #00183718}
+  .sketch-card{background:linear-gradient(#fff,#f6f7fa)}
+  .sketch-actions{background:var(--metal);border-top:1px solid #b7bec8;box-shadow:inset 0 1px white}
+  .sketch-actions .link{color:#053f82}
+
+  /* Sheets, review notes, attachments and the drawing tools. */
+  dialog{border:1px solid #858e98;background:var(--stripe);border-radius:10px;box-shadow:0 15px 36px #0c1a3275,0 1px 4px #0c244b4a}
+  dialog::backdrop{background:#172a444a}
+  dialog>.heading{padding:8px 17px}
+  dialog h2{font-size:16px}
+  dialog footer,.draw-controls,.label-strip{background:var(--metal);border-color:#afb4bd}
+  dialog footer{padding:12px 18px;box-shadow:inset 0 1px #fff}
+  dialog footer .sub{color:#364353}
+  .prompt,.reveal,.insight-block,.tag-options{border-radius:6px;border:1px solid #b2bdcb;background:#fff}
+  .ratings button{
+    border:1px solid color-mix(in srgb,currentColor 50%,white);
+    background-image:linear-gradient(#ffffffde,#fff4 47%,#00000008 52%,#fff4);
+    box-shadow:var(--chrome-shadow)
+  }
+  .ratings button:hover{box-shadow:0 0 0 1px currentColor}
+  .block-bar,.insert-bar{border-radius:4px}
+  .insert-bar{background:var(--metal)}
+  .insert-bar button{color:#23354c}
+  .insert-bar button:hover,.block-actions button:hover{background:#d2e8ff}
+  .draw-controls{box-shadow:inset 0 1px white}
+  .draw-controls label{color:#243752}
+  .draw-tools button[aria-pressed=true]{box-shadow:inset 0 1px 4px #1c41609e;background:#b5d4f3;color:#162e48}
+  .draw-area{background:#acb8c6;box-shadow:inset 0 2px 4px #364b6466}
+  #themes .theme-name input{accent-color:#0762d9}
+  #toast{background:linear-gradient(#455d79ee,#0c1d3aef);border:1px solid #fff8}
+  @media(max-width:1020px){
+    aside{width:184px}
+    .brand{font-size:15px;padding-inline:10px}
+    .bottom button{padding-inline:13px}
+    .local{padding-inline:11px}
+    header{padding:12px 17px}
+    #screen{padding-inline:16px}
+    .grid{gap:9px}
+    .metric{padding:11px;gap:9px}
+    .tile{width:34px;height:34px}
+    .panel>.row{gap:7px;padding-inline:12px}
+    #display-button,header .primary{padding-inline:12px}
+  }
+}
