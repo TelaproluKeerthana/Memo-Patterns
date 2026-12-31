@@ -1,0 +1,27 @@
+{
+  "name": "memopatterns",
+  "productName": "MemoPatterns",
+  "version": "1.4.0",
+  "description": "A local review calendar for coding problems",
+  "private": true,
+  "main": "app/main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test tests/*.test.cjs",
+    "smoke": "electron tests/desktop-smoke.cjs",
+    "smoke:insights": "electron tests/insight-smoke.cjs",
+    "package": "node scripts/package.cjs"
+  },
+  "dependencies": {
+    "exceljs": "4.4.0",
+    "jszip": "^3.10.2"
+  },
+  "devDependencies": {
+    "@electron/asar": "^3.4.1",
+    "@resvg/resvg-js": "^2.6.2",
+    "electron": "45.7.0",
+    "lucide": "0.544.0",
+    "prismjs": "1.30.0",
+    "resedit": "^2.0.3"
+  }
+}

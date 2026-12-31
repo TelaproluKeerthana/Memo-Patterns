@@ -1,0 +1,9 @@
+node_modules/
+.npm-cache/
+.electron-cache/
+.qa/
+dist/
+*.sqlite*
+*.xlsx
+!outputs/*/MemoPatterns-example.xlsx
+*.log

@@ -1,0 +1,97 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const Store=require('../app/store.cjs');
+const {buildWorkbook,parseWorkbook,readWorkbook}=require('../app/workbook.cjs');
+const day='2026-12-30';
+const png=fs.readFileSync(path.resolve('app/icon.png')).toString('base64');
+const blocks=[
+  {type:'code',language:'cpp',text:'  if (x < y && i > 0) {\n\treturn arr[i];\n  }\n'},
+  {type:'text',text:'Check duplicates first.'},
+  {type:'image',png},
+  {type:'sketch',png,background:png,strokes:[
+    {tool:'arrow',color:'#265ada',points:[2,8,99,72],size:4},
+    {tool:'label',color:'#18283e',points:[25,54],text:'A < B',size:4}
+  ]}
+];
+const problem={source:'Practice',title:'Find a pair',solved:'2026-12-29',insight:'Compare the two ends.',blocks};
+function workspace(){
+  fs.mkdirSync('.qa',{recursive:true});
+  return fs.mkdtempSync(path.resolve('.qa/insight-'));
+}
+function storeFor(t,file=':memory:'){
+  const db=new Store(file,()=>day);
+  t.after(()=>db.close());
+  return db;
+}
+test('Media, notes and code never satisfy the written requirement',t=>{
+  const store=storeFor(t);
+  for(const insight of ['',null,' \t\n','\u200b'])assert.throws(()=>store.save({...problem,insight}),/key insight/);
+  assert.equal(store.snapshot().problems.length,0);
+  const {id}=store.save(problem);
+  assert.throws(()=>store.save({...problem,id,insight:' ',blocks:[]}),/key insight/);
+  assert.deepEqual(store.blocks(id),blocks);
+});
+test('Blocks load on demand, retain exact order on restart and can be removed without rescheduling',t=>{
+  const file=path.join(workspace(),'library.sqlite');
+  const store=new Store(file,()=>day);
+  const {id}=store.save(problem);
+  store.grade(id,'Got it','',day);
+  const before=store.snapshot();
+  assert.ok(before.problems[0].hasBlocks);
+  assert.equal(before.problems[0].blocks,undefined);
+  store.close();
+  const reopened=storeFor(t,file);
+  assert.deepEqual(reopened.blocks(id),blocks);
+  reopened.save({...problem,id,blocks:[blocks[2],blocks[0]]});
+  assert.deepEqual(reopened.blocks(id),[blocks[2],blocks[0]]);
+  reopened.save({...problem,id,blocks:[]});
+  assert.deepEqual(reopened.blocks(id),[]);
+  const after=reopened.snapshot();
+  assert.equal(after.problems[0].due,before.problems[0].due);
+  assert.deepEqual(after.reviews,before.reviews);
+  assert.ok(!after.problems[0].hasBlocks);
+});
+test('Invalid media and code fail atomically',t=>{
+  const store=storeFor(t);
+  const {id}=store.save(problem);
+  const before=store.snapshot(true);
+  for(const block of [{type:'image',png:'data:text/html,hello'}, {type:'html'}, {...blocks[0],language:'bogus'},
+    {...blocks[0],text:'  '},{...blocks[3],strokes:[{...blocks[3].strokes[0],points:[999,10]}]}]){
+    assert.throws(()=>store.save({...problem,id,blocks:[block],patterns:'New label',title:'Edited'}));
+    assert.deepEqual(store.snapshot(true),before);
+  }
+});
+test('Excel restores the original drawing strokes, image bytes, code indentation and text',async t=>{
+  const db=storeFor(t);
+  const {id}=db.save(problem);
+  db.save({...problem,title:'Another',blocks:[blocks[0]]});
+  const state=db.snapshot(true);
+  const file=path.join(workspace(),'insights.xlsx');
+  const wb=buildWorkbook(state),sheet=wb.getWorksheet('Insights');
+  assert.equal(wb.getWorksheet('Problems').getCell('E5').value,5);
+  assert.equal(sheet.getImages().length,2);
+  assert.ok(sheet.columnCount>9);
+  await wb.xlsx.writeFile(file);
+  const data=await readWorkbook(file,day);
+  db.save({...problem,id,blocks:[]});
+  db.replace(data);
+  assert.deepEqual(db.snapshot(true),state);
+  db.replace({...data,problems:data.problems.map(p=>({...p,blocks:[]}))});
+  assert.deepEqual(db.blocks(id),[]);
+});
+test('Reject broken Excel media, missing insight rows and a missing explanation before restore',t=>{
+  const db=storeFor(t);
+  db.save(problem);
+  const data=db.snapshot(true);
+  for(const [sheet,cell,value] of [['Insights','H4',null],['Insights','C3',1],['Problems','K8',' '],['Problems','G5',10]]){
+    const wb=buildWorkbook(data);
+    wb.getWorksheet(sheet).getCell(cell).value=value;
+    assert.throws(()=>parseWorkbook(wb,day),/Insights/);
+  }
+  const wb=buildWorkbook(data);
+  wb.removeWorksheet(wb.getWorksheet('Insights').id);
+  assert.throws(()=>parseWorkbook(wb,day),/Insights/);
+});

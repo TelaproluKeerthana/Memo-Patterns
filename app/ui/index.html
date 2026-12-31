@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>MemoPatterns</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="insights.css">
+<script src="prism.js" defer data-manual></script>
+<script src="sketch.js" defer></script>
+<script src="insights.js" defer></script>
+<script src="tag-controls.js" defer></script>
+<script src="renderer.js" defer></script>
+</head>
+<body>
+<aside>
+  <div class="brand"><img src="mark.svg" alt="">MemoPatterns</div>
+  <nav aria-label="Pages">
+    <button data-act="today" class="active"><i data-icon="CalendarDays"></i>Today <span id="badge"></span></button>
+    <button data-act="library"><i data-icon="LibraryBig"></i>Library</button>
+    <button data-act="tags"><i data-icon="Tags"></i>Tags</button>
+  </nav>
+  <div class="bottom">
+    <div class="caption">File</div>
+    <button data-act="export"><i data-icon="FileDown"></i>Export Excel</button>
+    <button data-act="restore"><i data-icon="FileUp"></i>Restore from Excel</button>
+    <button data-act="show" title="Show database location"><i data-icon="FolderOpen"></i>Database location</button>
+    <div id="themes" role="radiogroup" aria-label="Theme">
+      <label><input type="radio" name="theme" value="classic"><i data-icon="Sun"></i>Classic</label>
+      <label><input type="radio" name="theme" value="midnight"><i data-icon="Moon"></i>Midnight</label>
+    </div>
+    <div class="local"><i data-icon="HardDrive"></i>Stored on this device</div>
+  </div>
+</aside>
+<main>
+  <header>
+    <div><h1 id="title">Today</h1><div id="subtitle"></div></div>
+    <div class="actions">
+      <div id="tag-display">
+        <button id="display-button" class="outline" aria-controls="display-menu" aria-expanded="false"><span id="display-icon"></span>Tag visibility<i data-icon="ChevronDown"></i></button>
+        <div id="display-menu" hidden role="group" aria-label="Tag visibility">
+          <label>Show difficulty<input id="show-difficulty" type="checkbox" role="switch"></label>
+          <label>Show patterns<input id="show-patterns" type="checkbox" role="switch"></label>
+          <p class="sub">Applies to the library, problem details and review notes.</p>
+        </div>
+      </div>
+      <button class="primary" data-act="add" title="Add problem (Ctrl+N)"><i data-icon="Plus"></i>Add problem</button>
+    </div>
+  </header>
+  <div id="screen"></div>
+</main>
+<dialog id="modal" aria-labelledby="dialog-title"></dialog>
+<div id="toast" role="status" hidden></div>
+</body>
+</html>

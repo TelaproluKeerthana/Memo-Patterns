@@ -1,0 +1,275 @@
+const {app}=require('electron');
+const fs=require('node:fs');
+const path=require('node:path');
+const assert=require('node:assert/strict');
+const dist=path.resolve('dist',process.argv.includes('--versioned')?require('../package.json').version:'.');
+const {createDesktop}=require(process.argv.includes('--packaged')?path.join(dist,'MemoPatterns/resources/app.asar/app/main.cjs'):'../app/main.cjs');
+const {add,localDay}=require('../app/schedule.cjs');
+const root=path.join(process.cwd(),'.qa');
+fs.mkdirSync(root,{recursive:true});
+const dir=fs.mkdtempSync(path.join(root,'smoke-'));
+app.setPath('userData',dir);
+app.disableHardwareAcceleration();
+const delay=ms=>new Promise(ok=>setTimeout(ok,ms));
+const book=path.join(dir,'test.xlsx');
+const dialogs={
+  showSaveDialog:async()=>({filePath:book}),
+  showOpenDialog:async()=>({filePaths:[book]}),
+  showMessageBox:async()=>({response:1})
+};
+app.whenReady().then(async()=>{
+  const {win,ready,store}=createDesktop({dir,dialogs,visible:false});
+  const web=win.webContents;
+  const js=code=>web.executeJavaScript(code);
+  const click=selector=>js('document.querySelector('+JSON.stringify(selector)+').click()');
+  const act=key=>click('[data-act="'+key+'"]');
+  const shot=async name=>{
+    await web.capturePage();
+    web.invalidate();
+    await delay(['tag-picker','tags','library'].includes(name)?1250:550);
+    fs.writeFileSync(path.join(root,name+'.png'),(await web.capturePage()).toPNG());
+  };
+  async function wait(code){
+    for(let i=0;i<70;i++){
+      if(await js(code))return;
+      await delay(70);
+    }
+    console.log(await js('document.body.innerText'));
+    throw Error('Timeout '+code);
+  }
+  const errors=[];
+  async function checkTheme(theme){
+    const dark=theme==='midnight';
+    await wait(`document.querySelector('#themes input:checked')?.value==='${theme}' &&
+      matchMedia('(prefers-color-scheme: dark)').matches===${dark} &&
+      getComputedStyle(document.documentElement).backgroundColor==='${dark?'rgb(14, 21, 34)':'rgb(245, 247, 251)'}'`);
+    assert.equal(store.theme(),theme);
+    assert.equal(await js("getComputedStyle(document.querySelector('.panel')).backgroundColor"),
+      dark?'rgb(24, 34, 53)':'rgb(255, 255, 255)');
+  }
+  web.on('console-message',event=>{if(event.level==='error')errors.push(event.message);});
+  web.setBackgroundThrottling(false);
+  await ready;
+  await web.insertCSS('* { transition: none !important; }');
+  await wait('document.querySelector(".empty")');
+  await checkTheme('midnight');
+  await shot('empty');
+  const type=async(selector,text)=>{
+    await js('document.querySelector('+JSON.stringify(selector)+').focus()');
+    await web.insertText(text);
+  };
+  const createTag=async(kind,name)=>{
+    await click('[data-kind='+kind+'] .new-tag');
+    await type('#tag-editor input',name);
+    await click('#tag-editor [type=submit]');
+    await wait("!document.querySelector('dialog').open && document.querySelector('#screen').innerText.includes("+JSON.stringify(name)+")");
+  };
+  await act('tags');
+  await createTag('Pattern','Two pointers');
+  await createTag('Pattern','Array');
+  await createTag('Difficulty','Easy');
+  await createTag('Difficulty','Medium');
+  await act('add');
+  await js(`const setLink=value=>{
+    const f=document.querySelector('#problem-form');
+    f.elements.url.value=value;
+    f.elements.url.dispatchEvent(new InputEvent('input',{inputType:'insertFromPaste'}));
+    return f.lookup;
+  }; const inputs=()=>document.querySelector('#problem-form').elements;
+  setLink('codeforces.com/problemset/problem/4/A')`);
+  assert.deepEqual(await js('[inputs().title.value,inputs().source.value,inputs().difficulty.value,inputs().solved.value]'),['Watermelon','Codeforces','800',localDay()]);
+  await js("setLink('https://cses.fi/problemset/task/1083/')");
+  assert.deepEqual(await js('[inputs().title.value,inputs().source.value,inputs().difficulty.value]'),['Missing Number','CSES','']);
+  await js("inputs().title.value='My title';inputs().title.dispatchEvent(new Event('input'));inputs().source.value='My list';inputs().source.dispatchEvent(new Event('input'))");
+  await type('#pick-difficulty','Medium');
+  await click('#difficulty-opt-0');
+  await js("setLink('https://leetcode.com/problems/two-sum/')");
+  assert.deepEqual(await js('[inputs().title.value,inputs().source.value,inputs().difficulty.value]'),['My title','My list','Medium']);
+  await click('dialog [data-act=close]');
+  assert.ok(!store.tags.find('Difficulty','800'));
+  await act('add');
+  await js("const f=document.querySelector('#problem-form');setLink('https://leetcode.com/problems/two-sum/')");
+  assert.equal(await js('f.elements.title.value'),'Two Sum');
+  assert.equal(await js('f.elements.source.value'),'LeetCode');
+  assert.equal(await js('f.elements.difficulty.value'),'Easy');
+  assert.equal(await js('f.elements.insight.value'),'');
+  await shot('autofill');
+  await js("f.elements.insight.value='   ';f.requestSubmit()");
+  await wait("!document.querySelector('#insight-error').hidden");
+  assert.equal(store.snapshot().problems.length,0);
+  await type('[name=insight]','Check the complement before adding the current index.');
+  await js("f.elements.solved.value='"+add(localDay(),-3)+"'");
+  await type('#pick-patterns','Ar');
+  await click('#patterns-opt-0');
+  await type('#pick-patterns','Hash map');
+  await shot('tag-picker');
+  await click('#patterns-opt-0');
+  assert.equal(await js('f.elements.patterns.value'),'Array, Hash map');
+  assert.equal(await js('f.elements.difficulty.value'),'Easy');
+  await shot('add');
+  await js("f.elements.approach.value='Scan once.';f.elements.complexity.value='O(n) time and space';f.elements.recognition.value='Find a pair with a target sum.'");
+  await js('f.requestSubmit()');
+  await wait('!document.querySelector("dialog").open && document.querySelector(".tag-group .row")');
+  await wait('document.querySelector(".tag-group").innerText.includes("Hash map")');
+  await act('today');
+  await act('review');
+  assert.equal(await js("document.querySelector('dialog').innerText.includes('Hash map')"),false);
+  assert.equal(await js("document.querySelector('dialog').innerText.includes('Scan once.')"),false);
+  await act('reveal');
+  assert.ok(await js("document.querySelector('#answer').innerText.includes('Scan once.')"));
+  await shot('review');
+  await click('[data-rating="Got it"]');
+  await wait('document.querySelector("#map .g1")');
+  assert.equal(store.snapshot().reviews.length,1);
+  await click('#toast [data-act=undo]');
+  await wait('document.querySelector("#map .open")');
+  const sample=path.join(process.cwd(),'outputs',fs.readdirSync('outputs')[0],'MemoPatterns-example.xlsx');
+  const data=await require('../app/workbook.cjs').readWorkbook(sample,'2026-12-30');
+  // Seed an isolated library, never the user's data.
+  for (const p of data.problems.slice(1)){
+    store.save({...p,id:undefined,solved:add(localDay(),p.source==='CSES'?-1:-2)});
+  }
+  await act('library');
+  await act('today');
+  await js('refresh().then(()=>document.querySelector("#toast").hidden=true)');
+  await wait('document.querySelectorAll("#screen .row").length===6');
+  await shot('today');
+  await act('tags');
+  await js('document.querySelector("#toast").hidden=true');
+  await shot('tags');
+  await click('[data-kind=Pattern] .row .rename-tag');
+  await js("document.querySelector('#tag-editor input').value='Arrays'");
+  await click('#tag-editor [type=submit]');
+  await wait("!document.querySelector('dialog').open && document.querySelector('.tag-group').innerText.includes('Arrays')");
+  await click('[data-kind=Pattern] .row .usage');
+  assert.equal(await js("document.querySelector('#pattern').value"),'Arrays');
+  assert.equal(await js("document.querySelectorAll('#list .row').length"),1);
+  await js("document.querySelector('#difficulty').value='Medium';document.querySelector('#difficulty').dispatchEvent(new Event('input'))");
+  assert.equal(await js("document.querySelectorAll('#list .row').length"),0);
+  await act('clear');
+  await act('info');
+  await act('edit');
+  assert.equal(await js("inputs().complexity.value"),'O(n) time and space');
+  await js("inputs().insight.value='';document.querySelector('#problem-form').requestSubmit()");
+  await wait("!document.querySelector('#insight-error').hidden");
+  await type('[name=insight]','Use previously seen indices.');
+  assert.equal(await js("document.querySelector('form').elements.patterns.value"),'Arrays, Hash map');
+  await click('#pattern-picker .selected-tags button');
+  await type('#pick-patterns','two');
+  await click('#patterns-opt-0');
+  await type('#pick-difficulty','Medium');
+  await click('#difficulty-opt-0');
+  await js('document.querySelector("form").requestSubmit()');
+  await wait("!document.querySelector('dialog').open && document.querySelector('#list').innerText.includes('Medium')");
+  assert.equal(store.snapshot().problems.find(p=>p.title==='Two Sum').patterns,'Hash map, Two pointers');
+  await act('tags');
+  await click('[data-kind=Difficulty] .delete-tag');
+  await click('dialog footer [data-act=close]');
+  assert.ok(store.tags.find('Difficulty','Easy'));
+  await click('[data-kind=Difficulty] .delete-tag');
+  await click('#delete-tag');
+  await wait("!document.querySelector('dialog').open && !document.querySelector('.tag-groups').innerText.includes('Easy')");
+  assert.ok(!store.tags.find('Difficulty','Easy'));
+  await act('library');
+  await js('document.querySelector("#toast").hidden=true');
+  await shot('library');
+  await click('#display-button');
+  await click('#show-patterns');
+  await wait("!document.querySelector('.library-tags .blue') && document.querySelector('.library-tags .purple')");
+  await shot('visibility');
+  await click('#show-difficulty');
+  await wait("!document.querySelector('.library-tags .chip')");
+  await click('#themes [value=classic]');
+  await checkTheme('classic');
+  await shot('classic');
+  const loaded=new Promise(resolve=>web.once('did-finish-load',resolve));
+  web.reload();
+  await loaded;
+  await wait("document.querySelector('#map')");
+  await checkTheme('classic');
+  await act('library');
+  assert.equal(await js("document.querySelectorAll('.library-tags .chip').length"),0);
+  assert.equal(await js("document.querySelector('#show-difficulty').checked || document.querySelector('#show-patterns').checked"),false);
+  await act('info');
+  assert.equal(await js("document.querySelectorAll('dialog .reveal .chip').length"),0);
+  await click('dialog [data-act=edit]');
+  assert.equal(await js("document.querySelectorAll('dialog .selected-tags .chip').length"),3);
+  await click('dialog [data-act=close]');
+  await act('today');
+  await act('review');
+  await act('reveal');
+  assert.equal(await js("document.querySelectorAll('#answer .chip').length"),0);
+  await click('dialog [data-act=close]');
+  await act('library');
+  await click('#display-button');
+  await click('#show-patterns');
+  await wait("document.querySelector('.library-tags .blue') && !document.querySelector('.library-tags .purple')");
+  await click('#show-difficulty');
+  await wait("document.querySelector('.library-tags .purple')");
+  await click('#display-button');
+  await js("document.querySelector('#search').value='two';document.querySelector('#search').dispatchEvent(new Event('input'))");
+  assert.equal(await js("document.querySelector('#list .name').innerText"),'Two Sum');
+  await act('info');
+  await act('archive');
+  await wait("!document.querySelector('dialog').open");
+  await act('export');
+  await wait("document.querySelector('#toast').textContent.includes('exported')");
+  assert.ok(fs.statSync(book).size>100);
+  await act('restore');
+  await wait("document.querySelector('#toast').textContent.includes('Restored')");
+  await checkTheme('classic');
+  await click('#themes [value=midnight]');
+  await checkTheme('midnight');
+  assert.equal(fs.readdirSync(path.join(dir,'Backups')).length,1);
+  assert.equal(store.snapshot().problems.length,6);
+  assert.ok(store.tags.find('Pattern','Arrays'));
+  assert.equal(store.snapshot().problems.find(p=>p.title==='Two Sum').difficulty,'Medium');
+  assert.equal(store.snapshot().problems.find(p=>p.title==='Two Sum').recognition,'Find a pair with a target sum.');
+  assert.ok(await js("document.querySelector('nav .active').dataset.act==='today'"));
+  await act('archived');
+  assert.equal(await js("document.querySelector('#list .name').innerText"),'Two Sum');
+  await act('info');
+  await act('archive');
+  await wait("!document.querySelector('dialog').open");
+  assert.equal(store.snapshot().problems.filter(p=>p.status==='Archived').length,0);
+  await act('today');
+  win.setSize(865,650);
+  await shot('narrow');
+  assert.ok(await js("document.querySelector('aside').scrollHeight <= innerHeight"));
+  // Exercise the entire heatmap using a year of reviews in the test directory.
+  const realDay=localDay();
+  let day=add(realDay,-364);
+  store.clock=()=>day;
+  store.replace({problems:[],reviews:[],activity:[]});
+  for(let i=0;i<365;i++){
+    day=add(realDay,i-364);
+    if(i%5===0)store.save({source:'Practice',title:'Exercise '+i,solved:day,insight:'Start with the base case.'});
+    const visible=store.snapshot().problems.filter(p=>p.due<=day);
+    for(const p of visible.slice(0,i%11===0?-1:visible.length)){
+      store.grade(p.id,'Got it','',day);
+    }
+  }
+  win.setSize(1180,970);
+  await js('refresh().then(()=>document.querySelector("#toast").hidden=true)');
+  await js('document.querySelector(".calendar").scrollIntoView({block:"end"})');
+  assert.equal(await js('document.querySelectorAll("#map button").length'),365);
+  await click('#map .missed');
+  assert.match(await js('document.querySelector("#breakdown").innerText'),/Missed/);
+  await shot('calendar');
+  const original=store.snapshot(true);
+  await act('export');
+  await wait("document.querySelector('#toast').textContent.includes('exported')");
+  dialogs.showMessageBox=async()=>({response:0});
+  await act('restore');
+  await wait("!document.querySelector('[data-act=restore]').disabled");
+  assert.equal(fs.readdirSync(path.join(dir,'Backups')).length,1);
+  assert.deepEqual(store.snapshot(true),original);
+  dialogs.showMessageBox=async()=>({response:1});
+  await act('restore');
+  await wait("document.querySelector('#toast').textContent.includes('Restored')");
+  assert.deepEqual(store.snapshot(true),original);
+  assert.deepEqual(errors,[]);
+  win.close();
+  console.log('Desktop smoke passed');
+  app.quit();
+}).catch(e=>{console.error(e);app.exit(1);});

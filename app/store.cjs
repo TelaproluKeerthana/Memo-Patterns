@@ -1,0 +1,214 @@
+'use strict';
+
+const { DatabaseSync } = require('node:sqlite');
+const { randomUUID } = require('node:crypto');
+const { TagCatalog } = require('./tags.cjs');
+const {validateBlocks}=require('./insights.cjs');
+const { localDay, isDay, add, advance, ratings, details, clean, sameProblem, dayState } = require('./schedule.cjs');
+
+// Older releases insert whole rows into problems. Keep additional notes separate
+// so an existing library remains usable when switching between builds.
+const problemRows=`SELECT p.*, EXISTS(SELECT 1 FROM insight_blocks WHERE problem=p.id) AS hasBlocks,
+  COALESCE(n.approach,'') AS approach,
+  COALESCE(n.complexity,'') AS complexity, COALESCE(n.recognition,'') AS recognition
+  FROM problems p LEFT JOIN problem_notes n ON n.problem=p.id`;
+
+class Store {
+  constructor(path, clock = localDay) {
+    this.clock = clock;
+    this.db = new DatabaseSync(path);
+    this.db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=4000; PRAGMA journal_mode=DELETE;');
+    this.db.exec([
+      'CREATE TABLE IF NOT EXISTS problems (id TEXT PRIMARY KEY, title TEXT NOT NULL, source TEXT NOT NULL, due TEXT NOT NULL, interval INTEGER NOT NULL, solved TEXT NOT NULL, status TEXT NOT NULL, difficulty TEXT, patterns TEXT, insight TEXT, mistake TEXT, url TEXT, prompt TEXT) STRICT',
+      'CREATE TABLE IF NOT EXISTS reviews (id TEXT PRIMARY KEY, problem TEXT NOT NULL REFERENCES problems(id), due TEXT NOT NULL, day TEXT NOT NULL, rating TEXT NOT NULL, interval INTEGER NOT NULL, next TEXT NOT NULL, note TEXT, UNIQUE(problem,day)) STRICT',
+      'CREATE INDEX IF NOT EXISTS by_day ON reviews(day)',
+      'CREATE TABLE IF NOT EXISTS problem_notes (problem TEXT PRIMARY KEY REFERENCES problems(id) ON DELETE CASCADE, approach TEXT NOT NULL, complexity TEXT NOT NULL, recognition TEXT NOT NULL) STRICT',
+      'CREATE TABLE IF NOT EXISTS insight_blocks (problem TEXT PRIMARY KEY REFERENCES problems(id) ON DELETE CASCADE, content TEXT NOT NULL) STRICT',
+      'CREATE TABLE IF NOT EXISTS tag_visibility (id INTEGER PRIMARY KEY CHECK(id=1), difficulty INTEGER NOT NULL, patterns INTEGER NOT NULL) STRICT',
+      'INSERT OR IGNORE INTO tag_visibility VALUES (1,1,1)',
+      "CREATE TABLE IF NOT EXISTS appearance (id INTEGER PRIMARY KEY CHECK(id=1), theme TEXT NOT NULL CHECK(theme IN ('midnight','classic'))) STRICT",
+      "INSERT OR IGNORE INTO appearance VALUES (1,'midnight')",
+      'CREATE TABLE IF NOT EXISTS activity (day TEXT PRIMARY KEY, fresh INTEGER NOT NULL, carry INTEGER NOT NULL, completed INTEGER NOT NULL, ids TEXT NOT NULL) STRICT'
+    ].join(';'));
+    this.tags=new TagCatalog(this);
+  }
+  close() { this.db.close(); }
+  theme(){
+    return this.one('SELECT theme FROM appearance WHERE id=1').theme;
+  }
+  setTheme(theme){
+    if(theme!=='classic' && theme!=='midnight')throw Error('Choose Midnight or Classic.');
+    this.run('UPDATE appearance SET theme=? WHERE id=1',theme);
+    return theme;
+  }
+  visibility(){
+    const prefs=this.one('SELECT difficulty,patterns FROM tag_visibility WHERE id=1');
+    return {difficulty:!!prefs.difficulty,patterns:!!prefs.patterns};
+  }
+  setVisibility({difficulty,patterns}){
+    if(typeof difficulty!=='boolean'||typeof patterns!=='boolean')throw Error('Choose which tag types to show.');
+    this.run('UPDATE tag_visibility SET difficulty=?,patterns=? WHERE id=1',Number(difficulty),Number(patterns));
+    return this.visibility();
+  }
+  run(sql, ...args) { return this.db.prepare(sql).run(...args); }
+  one(sql, ...args) { return this.db.prepare(sql).get(...args); }
+  all(sql, ...args) { return this.db.prepare(sql).all(...args); }
+  transaction(action) {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const result = action();
+      this.db.exec('COMMIT');
+      return result;
+    } catch(e) {
+      this.db.exec('ROLLBACK');
+      throw e;
+    }
+  }
+  problem(id) {
+    const p = this.one(problemRows+' WHERE p.id=?', id);
+    if (!p) throw Error('Problem no longer exists. Refresh and try again.');
+    return p;
+  }
+  // Only today's workload can grow. Closed days are never inferred from a later grade.
+  sync(today) {
+    const last = this.one('SELECT * FROM activity ORDER BY day DESC LIMIT 1');
+    if (!last && !this.one('SELECT id FROM problems LIMIT 1')) return;
+    if (last && last.day > today) throw Error('This database has activity dated '+last.day+'. Check your computer date.');
+    const due = this.all("SELECT id, due FROM problems WHERE status='Active' AND due<=? ORDER BY due,id",today);
+    if (last && last.day < today) {
+      this.run("UPDATE activity SET ids='' WHERE day=?",last.day);
+      // While the app was closed, the active schedule did not change.
+      let n=0;
+      for(let day=add(last.day,1);day<today;day=add(day,1)) {
+        while(n<due.length && due[n].due<day) n++;
+        const carry=n;
+        while(n<due.length && due[n].due===day) n++;
+        this.run("INSERT INTO activity VALUES (?,?,?,0,'')",day,n-carry,carry);
+      }
+    }
+    const a = last?.day===today ? last : {fresh:0,carry:0,ids:''};
+    const ids = new Set(a.ids ? JSON.parse(a.ids) : []);
+    for (const p of due) if (!ids.has(p.id)) {
+      ids.add(p.id);
+      if (p.due===today) a.fresh++; else a.carry++;
+    }
+    const completed=this.one('SELECT COUNT(*) AS n FROM reviews WHERE day=?',today).n;
+    this.run('INSERT OR REPLACE INTO activity VALUES (?,?,?,?,?)',today,a.fresh,a.carry,completed,JSON.stringify([...ids]));
+  }
+  change(action) {
+    const today=this.clock();
+    return this.transaction(()=>{
+      this.sync(today);
+      const result=action(today);
+      this.sync(today);
+      return result;
+    });
+  }
+  save(input) {
+    const data=details(input);
+    return this.change(today=>{
+      const existing=input.id ? this.problem(input.id) : null;
+      if (!input.allowDuplicate) {
+        const match=this.all('SELECT id,title,source,url FROM problems').find(p=>p.id!==existing?.id && sameProblem(p,data));
+        if (match) return {duplicate:match.id};
+      }
+      if(existing) {
+        Object.assign(data,this.tags.resolve(data));
+        this.run('UPDATE problems SET title=?,source=?,difficulty=?,patterns=?,insight=?,mistake=?,url=?,prompt=? WHERE id=?',
+          data.title,data.source,data.difficulty,data.patterns,data.insight,data.mistake,data.url,data.prompt,existing.id);
+        this.saveNotes(existing.id,data);
+        if(input.blocks!==undefined)this.saveBlocks(existing.id,input.blocks);
+        return {id:existing.id};
+      }
+      if(!isDay(input.solved) || input.solved>today) throw Error('Choose a valid first solve date no later than today.');
+      const id=randomUUID();
+      this.insertProblem({...data,blocks:input.blocks,id,due:add(input.solved,1),interval:1,solved:input.solved,status:'Active'});
+      return {id};
+    });
+  }
+  blocks(id){
+    const row=this.one('SELECT content FROM insight_blocks WHERE problem=?',id);
+    return row?JSON.parse(row.content):[];
+  }
+  saveBlocks(id,blocks){
+    const validated=validateBlocks(blocks);
+    if(!validated.length)this.run('DELETE FROM insight_blocks WHERE problem=?',id);
+    else this.run('INSERT OR REPLACE INTO insight_blocks VALUES (?,?)',id,JSON.stringify(validated));
+  }
+  saveNotes(id,{approach='',complexity='',recognition=''}){
+    this.run('INSERT OR REPLACE INTO problem_notes (problem,approach,complexity,recognition) VALUES (?,?,?,?)',
+      id,approach,complexity,recognition);
+  }
+  insertProblem(p) {
+    const {difficulty,patterns}=this.tags.resolve(p);
+    this.run('INSERT INTO problems VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',p.id,p.title,p.source,p.due,p.interval,p.solved,p.status,difficulty,patterns,p.insight,p.mistake,p.url,p.prompt);
+    if(p.approach||p.complexity||p.recognition)this.saveNotes(p.id,p);
+    if(p.blocks!==undefined)this.saveBlocks(p.id,p.blocks);
+  }
+  insertReview(r) {
+    this.run('INSERT INTO reviews VALUES (?,?,?,?,?,?,?,?)',r.id,r.problem,r.due,r.day,r.rating,r.interval,r.next,r.note);
+  }
+  archive(id, archived) {
+    this.change(()=>{
+      this.problem(id);
+      this.run('UPDATE problems SET status=? WHERE id=?',archived?'Archived':'Active',id);
+    });
+  }
+  grade(id,rating,note,expectedDay) {
+    return this.change(day=>{
+      if(day!==expectedDay) throw Error('The date changed. Reopen the review to see the new dates.');
+      const p=this.problem(id);
+      if(p.status!=='Active' || p.due>day) throw Error('This problem is not due for review.');
+      const interval=advance(p.interval,rating);
+      const r={id:randomUUID(),problem:id,due:p.due,day,rating,interval,next:add(day,interval),note:clean(note)};
+      this.insertReview(r);
+      this.run('UPDATE problems SET due=?,interval=? WHERE id=?',r.next,interval,id);
+      return r;
+    });
+  }
+  undo(id) {
+    this.change(day=>{
+      const r=this.one('SELECT * FROM reviews WHERE id=? AND day=?',id,day);
+      if(!r) throw Error('Only reviews from today can be undone.');
+      this.run('DELETE FROM reviews WHERE id=?',id);
+      const prior=this.one('SELECT interval FROM reviews WHERE problem=? ORDER BY day DESC LIMIT 1',r.problem);
+      this.run('UPDATE problems SET due=?,interval=? WHERE id=?',r.due,prior?.interval||1,r.problem);
+    });
+  }
+  snapshot(forExport=false) {
+    const today=this.clock();
+    return this.transaction(()=>{
+      this.sync(today);
+      const problems=this.all(problemRows+' ORDER BY p.due,p.title COLLATE NOCASE,p.id');
+      // Fetch large media only for an individual problem or a complete export.
+      if(forExport)for(const p of problems){
+        if(p.hasBlocks)p.blocks=this.blocks(p.id);
+        delete p.hasBlocks;
+      }
+      const reviews=this.all('SELECT * FROM reviews ORDER BY day DESC,rowid DESC');
+      const activity=this.all('SELECT * FROM activity WHERE day>=? ORDER BY day',forExport?'':add(today,-364));
+      if(!forExport) {
+        for(const a of activity) a.state=dayState(a,today);
+        for(const p of problems) p.options=ratings.map(rating=>({rating,next:add(today,advance(p.interval,rating))}));
+      }
+      const snapshot={today,problems,reviews,activity,tags:this.tags.list()};
+      if(!forExport){
+        snapshot.visibility=this.visibility();
+        snapshot.theme=this.theme();
+      }
+      return snapshot;
+    });
+  }
+  backup(path) { this.run('VACUUM INTO ?',path); }
+  replace(data) {
+    this.transaction(()=>{
+      this.db.exec('DELETE FROM reviews; DELETE FROM problems; DELETE FROM activity; DELETE FROM tags;');
+      for(const tag of data.tags||[]) this.tags.register(tag.kind,tag.name);
+      for(const p of data.problems) this.insertProblem(p);
+      for(const r of [...data.reviews].reverse()) this.insertReview(r);
+      for(const a of data.activity) this.run('INSERT INTO activity VALUES (?,?,?,?,?)',a.day,a.fresh,a.carry,a.completed,a.ids);
+      this.sync(this.clock());
+    });
+  }
+}
+module.exports = Store;

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 168 98" fill="none">
+<style>
+@media (prefers-color-scheme:dark) {
+  ellipse {fill:#0e1522}
+  g:first-of-type rect {fill:#2c416a;stroke:#5875b5}
+  g:last-of-type rect:first-child {fill:#233455}
+  g:last-of-type path:last-child {stroke:#aac4ff}
+  svg > circle:first-of-type {stroke:#182235}
+}
+</style>
+<ellipse cx="83" cy="89" rx="61" ry="5" fill="#edf2fe"/>
+<g transform="rotate(-13 65 48)"><rect x="31" y="19" width="83" height="61" rx="8" fill="#dbe5ff" stroke="#aec3fc" stroke-width="1.4"/><path d="M41 29h46" stroke="#a0baff" stroke-width="3" stroke-linecap="round"/></g>
+<g transform="rotate(7 92 52)"><rect x="50" y="15" width="82" height="63" rx="8" fill="#fff" stroke="#88a6f6" stroke-width="1.8"/><rect x="50" y="15" width="82" height="14" rx="7" fill="#5375e8"/><path d="M50 23h82v6H50z" fill="#5375e8"/><circle cx="59" cy="22" r="1.8" fill="#fff"/><circle cx="65" cy="22" r="1.8" fill="#d9e3ff"/><path d="m72 41-9 9 9 9m24-18 9 9-9 9M88 39l-8 22" stroke="#6485ed" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></g>
+<circle cx="121" cy="69" r="19" fill="#1fba8b" stroke="white" stroke-width="4"/><path d="m113 69 5.5 5 10-11" stroke="white" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M20 36v10m-5-5h10m113-33v12m-6-6h12" stroke="#91adff" stroke-width="2.5" stroke-linecap="round"/><circle cx="26" cy="71" r="3" fill="#68d7bd"/><circle cx="151" cy="47" r="2.8" fill="#8ba7fa"/>
+</svg>
