@@ -41,7 +41,8 @@ function sameProblem(a,b) {
 }
 function dayState(a, today) {
   if (!a) return 'untracked';
-  const count = a.fresh + a.carry;
+  if(a.skipped)return 'skipped';
+  const count = a.fresh + a.carry - (a.moved||0);
   return !count ? 'rest' : a.completed === count ? 'consistent' : a.day === today ? 'open' : 'missed';
 }
 module.exports = {steps,ratings,localDay,isDay,add,advance,link,details,clean,sameProblem,dayState};

@@ -143,6 +143,7 @@
   .metric{padding:14px 19px;gap:13px;background:linear-gradient(white,#f1f4f7);box-shadow:var(--chrome-shadow)}
   .metric b{font-size:23px;letter-spacing:-.4px}
   .metric span{font-size:13px;font-weight:550;color:#39424e}
+  .review-progress progress::-webkit-progress-value{background:linear-gradient(#7ceca4,#17a45d 65%,#1e804b)}
   .tile.orange{--rim:#bd4703;--shine:#ffb100;--edge:#ff7130}
   .tile.blue{--rim:#0650ad;--shine:#4bbefe;--edge:#1472d9}
   .tile.green{--rim:#06783e;--shine:#69e97a;--edge:#0ea658}

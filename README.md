@@ -4,7 +4,7 @@ A Windows desktop app for spaced repetition of coding problems. It works offline
 
 ## Run on Windows
 
-Open `dist\1.6.0\MemoPatterns\MemoPatterns.exe` for the side-by-side build or `dist\MemoPatterns\MemoPatterns.exe` for a standard build. Close older versions first. MemoPatterns allows one active instance on your library. If using the ZIP, extract the whole folder before opening the executable. Keep the adjacent files together. This is an unsigned x64 build. No installer or account is required.
+Open `dist\1.7.1\MemoPatterns\MemoPatterns.exe` for the side-by-side build or `dist\MemoPatterns\MemoPatterns.exe` for a standard build. Close older versions first. MemoPatterns allows one active instance on your library. If using the ZIP, extract the whole folder before opening the executable. Keep the adjacent files together. This is an unsigned x64 build. No installer or account is required.
 
 ## Appearance
 
@@ -23,9 +23,26 @@ New libraries start in Midnight. Updating preserves your existing choice. Your t
 3. Choose **Review**, try the problem, then reveal notes. **Again** resets the interval to one day, **Hard** repeats the current interval, and **Got it** advances to the next step in 1, 3, 7, 14, 30 and 60 days. The app measures each interval from the actual review date.
 4. Expand **Completed today** to undo a rating until local midnight. Use **Library** to filter by source, pattern or difficulty, inspect history, edit notes and archive problems.
 
-Green means every due item, including overdue work, was graded that day. All ratings count. Blue means today is still open. At local midnight any unfinished day becomes coral. Days with nothing due are gray. Catching up preserves missed days. Archiving an outstanding question removes it from the queue but leaves today's obligation in place. Restore it from the archive to complete it today.
+Green means you reviewed everything on the day's schedule. All ratings count. Blue means today is still open. At local midnight an unfinished day becomes coral. An intentional skip stays yellow. Days with nothing due are gray. Catching up preserves missed days. Archiving an outstanding question removes it from the queue but leaves today's obligation in place. Restore it from the archive to complete it today.
 
 ![Today with a year of simulated reviews](docs/consistency-example.png)
+
+## Taking a day off and catching up
+
+**Today** lists every active due problem, oldest first, with no daily limit. **Reviewed today** shows your progress through the full workload. If you finish 5 of 12 reviews, all 7 remaining problems stay visible. Undoing a rating updates the count and bar. Redistributing overdue work reduces the total for today. Skipping preserves the fraction you finished.
+
+![Five of twelve problems reviewed, with all seven remaining problems visible](docs/review-progress.png)
+
+- **Skip today** moves all remaining active reviews, including overdue problems. Completed reviews stay recorded. The calendar shows a yellow square and counts this day separately from consistent and missed days.
+- **Redistribute backlog** appears when you have overdue problems. It moves only those problems. Reviews first due today stay in the queue. Finishing the remaining schedule can earn green. Moving all your work without doing any reviews leaves a gray rest day. Previous missed days stay missed.
+
+Choose **Tomorrow**, **Next 3 days** (default) or **Next 7 days**. The preview balances the total number of reviews each day, including what is already scheduled. The oldest problems get the earliest slots. Expand **View moved problems** to check the old and new dates before confirming.
+
+![Preview of four overdue problems spread across three days](docs/backlog-preview.png)
+
+Moving a review keeps its interval and records no rating. The next interval starts when you actually review it. Choose **Undo** in Today while every problem in that batch still has its assigned date. After midnight, expand **Previous schedule changes you can undo**. Undo restores the dates and preserves closed calendar squares. In **Library**, open a problem's **Schedule changes** to see its date history.
+
+![The yellow skipped day and Undo control](docs/skipped-day.png)
 
 ## Autofill and solution notes
 
@@ -85,9 +102,11 @@ Visibility preferences stay on this computer across restarts and workbook restor
 
 **Database location** reveals `%APPDATA%\MemoPatterns\MemoPatterns.sqlite`. Use **Export Excel** for a portable backup with Problems, Reviews, Activity and Tags tabs. Keep the IDs, headings, date cells and schedule history intact. The workbook contains your notes and links. Store it somewhere private.
 
-Excel backups include unused tags too. Restoring a two- or three-tab backup rebuilds tags from its problem rows. The app accepts versions 1 through 6. Use the updated app to export and restore all fields.
+Excel backups include unused tags too. Restoring a two- or three-tab backup rebuilds tags from its problem rows. The app accepts versions 1 through 7. Use the updated app to export and restore all fields.
 
-If you have sketches, a version 6 workbook stores each drawing once in **Sketches**, including unattached drawings. The **Insights** tab keeps the order of blocks, shared sketch links, code, text and images. Keep the hidden columns in both tabs intact. They contain the original strokes, image data and link IDs. Changing a preview picture in Excel leaves that source data unchanged. Libraries without sketches use version 5 for other blocks or version 4 for plain notes. Restoring older inline drawings adds them to the gallery.
+After a skip or redistribution, version 7 includes **Reschedules** with previous and assigned dates, batch IDs, action types, windows and any later undo dates. **Activity** gains **Moved** and **Skipped day**. Its newly due and carried-over columns retain the original workload. Keep the schedule records intact so restore can verify every due date.
+
+Versions 6 and 7 store each drawing once in **Sketches**, including unattached drawings, when a gallery is present. The **Insights** tab keeps the order of blocks, shared sketch links, code, text and images. Keep the hidden columns in both tabs intact. They contain the original strokes, image data and link IDs. Changing a preview picture in Excel leaves that source data unchanged. Libraries without schedule changes use version 6 for sketches, version 5 for other blocks or version 4 for plain notes. Restoring older inline drawings adds them to the gallery.
 
 **Restore from Excel** validates the workbook and previews the number of records. Confirming replaces the library and first saves the previous database in the adjacent `Backups` folder. To recover that copy, close the app, keep a copy of the current database, then copy your chosen backup to the data folder as `MemoPatterns.sqlite`. The older two-tab example in `outputs` contains fictional data and starts daily tracking at its export date.
 
@@ -95,7 +114,7 @@ If you have sketches, a version 6 workbook stores each drawing once in **Sketche
 
 Use Windows x64 and Node.js 24. From the project folder run `npm ci`, then `npm start`. If Electron has not downloaded its runtime, run `node node_modules/electron/install.js`. Run `node scripts/assets.cjs` to regenerate the bundled logo, Lucide icons and Prism syntax highlighter.
 
-- `npm test` checks schedules, SQLite persistence, tag migration, theme and visibility preferences, restore validation and workbook round trips.
+- `npm test` checks schedules, skipping, redistribution, undo across midnight, SQLite persistence, tag migration, theme and visibility preferences, restore validation and workbook round trips.
 - `npm run smoke` runs Electron against a separate database in `.qa` and captures screenshots.
 - `npm run smoke:insights` draws, shares, copies and detaches sketches, simulates image paste, checks code highlighting and restores a rich workbook in a test profile. Add `-- --packaged --versioned` for the side-by-side build.
 - `npm run package` creates the application folder and ZIP in `dist`. Close any running copy from that folder before rebuilding.

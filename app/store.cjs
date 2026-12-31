@@ -6,6 +6,7 @@ const path=require('node:path');
 const { randomUUID } = require('node:crypto');
 const { TagCatalog } = require('./tags.cjs');
 const Sketches=require('./sketches.cjs');
+const {plan,applyPlan,undoPlan,undoableBatches,insertMove,moveTotals}=require('./reschedule.cjs');
 const { localDay, isDay, add, advance, ratings, details, clean, sameProblem, dayState } = require('./schedule.cjs');
 
 // Older releases insert whole rows into problems. Keep additional notes separate
@@ -26,6 +27,7 @@ class Store {
       'CREATE TABLE IF NOT EXISTS problems (id TEXT PRIMARY KEY, title TEXT NOT NULL, source TEXT NOT NULL, due TEXT NOT NULL, interval INTEGER NOT NULL, solved TEXT NOT NULL, status TEXT NOT NULL, difficulty TEXT, patterns TEXT, insight TEXT, mistake TEXT, url TEXT, prompt TEXT) STRICT',
       'CREATE TABLE IF NOT EXISTS reviews (id TEXT PRIMARY KEY, problem TEXT NOT NULL REFERENCES problems(id), due TEXT NOT NULL, day TEXT NOT NULL, rating TEXT NOT NULL, interval INTEGER NOT NULL, next TEXT NOT NULL, note TEXT, UNIQUE(problem,day)) STRICT',
       'CREATE INDEX IF NOT EXISTS by_day ON reviews(day)',
+      "CREATE TABLE IF NOT EXISTS reschedules (batch TEXT NOT NULL, day TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('skip','backlog')), span INTEGER NOT NULL CHECK(span IN (1,3,7)), problem TEXT NOT NULL REFERENCES problems(id), due TEXT NOT NULL, next TEXT NOT NULL, undone TEXT NOT NULL, PRIMARY KEY(batch,problem), UNIQUE(day,problem)) STRICT",
       'CREATE TABLE IF NOT EXISTS problem_notes (problem TEXT PRIMARY KEY REFERENCES problems(id) ON DELETE CASCADE, approach TEXT NOT NULL, complexity TEXT NOT NULL, recognition TEXT NOT NULL) STRICT',
       'CREATE TABLE IF NOT EXISTS insight_blocks (problem TEXT PRIMARY KEY REFERENCES problems(id) ON DELETE CASCADE, content TEXT NOT NULL) STRICT',
       'CREATE TABLE IF NOT EXISTS tag_visibility (id INTEGER PRIMARY KEY CHECK(id=1), difficulty INTEGER NOT NULL, patterns INTEGER NOT NULL) STRICT',
@@ -175,6 +177,11 @@ class Store {
       this.run('UPDATE problems SET status=? WHERE id=?',archived?'Archived':'Active',id);
     });
   }
+  previewSchedule(kind,span){
+    return plan(this,this.clock(),kind,span);
+  }
+  reschedule(preview){ return applyPlan(this,preview); }
+  undoSchedule(batch){ return undoPlan(this,batch); }
   grade(id,rating,note,expectedDay) {
     return this.change(day=>{
       if(day!==expectedDay) throw Error('The date changed. Reopen the review to see the new dates.');
@@ -207,13 +214,19 @@ class Store {
         delete p.hasBlocks;
       }
       const reviews=this.all('SELECT * FROM reviews ORDER BY day DESC,rowid DESC');
+      const reschedules=this.all('SELECT * FROM reschedules ORDER BY day DESC,batch,problem');
       const activity=this.all('SELECT * FROM activity WHERE day>=? ORDER BY day',forExport?'':add(today,-364));
       if(!forExport) {
-        for(const a of activity) a.state=dayState(a,today);
+        const totals=moveTotals(reschedules);
+        for(const a of activity){
+          Object.assign(a,totals.get(a.day));
+          a.state=dayState(a,today);
+        }
         for(const p of problems) p.options=ratings.map(rating=>({rating,next:add(today,advance(p.interval,rating))}));
       }
-      const snapshot={today,problems,reviews,activity,tags:this.tags.list(),sketches:this.sketches.list(forExport)};
+      const snapshot={today,problems,reviews,activity,reschedules,tags:this.tags.list(),sketches:this.sketches.list(forExport)};
       if(!forExport){
+        snapshot.undoable=undoableBatches(reschedules,problems);
         snapshot.visibility=this.visibility();
         snapshot.theme=this.theme();
       }
@@ -229,11 +242,12 @@ class Store {
   }
   replace(data) {
     this.transaction(()=>{
-      this.db.exec('DELETE FROM reviews; DELETE FROM problems; DELETE FROM sketches; DELETE FROM activity; DELETE FROM tags;');
+      this.db.exec('DELETE FROM reviews; DELETE FROM reschedules; DELETE FROM problems; DELETE FROM sketches; DELETE FROM activity; DELETE FROM tags;');
       for(const sketch of data.sketches||[])this.sketches.save(sketch,sketch.updated);
       for(const tag of data.tags||[]) this.tags.register(tag.kind,tag.name);
       for(const p of data.problems) this.insertProblem(p);
       for(const r of [...data.reviews].reverse()) this.insertReview(r);
+      for(const move of data.reschedules||[])insertMove(this,move);
       for(const a of data.activity) this.run('INSERT INTO activity VALUES (?,?,?,?,?)',a.day,a.fresh,a.carry,a.completed,a.ids);
       this.sync(this.clock());
     });

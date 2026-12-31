@@ -4,7 +4,7 @@ A simple desktop app for reviewing coding problems from any platform, book, clas
 
 ## Decisions
 
-- Open directly to **Today**. Show every overdue problem and every problem due today in one list, oldest due date first. There is no daily limit.
+- Open directly to **Today**. Show every overdue problem and every problem due today in one list, oldest due date first. There is no daily limit. Show completed reviews as a count and progress bar against the day's workload. Adjust the total when redistributing backlog and keep the fraction completed when explicitly skipping the day.
 - Show a GitHub-style consistency calendar on Today. A green square means every problem due that day was reviewed, including any backlog.
 - Accept any source. LeetCode, CSES, Codeforces, AtCoder and personal collections all use the same review rules. Adding a new source requires no app update.
 - Keep the library, notes, review history and schedule in `MemoPatterns.sqlite`. The app works offline. Opening the original question in a browser requires a connection.
@@ -48,6 +48,13 @@ Proposed intervals are **1, 3, 7, 14, 30 and 60 calendar days**. Start at one da
 - In the example workbook, Two Sum was due on December 24 at a 3-day interval. Reviewing it on December 27 with **Got it** advances it to 7 days. It returns January 3.
 - Refresh Today on launch, when the app regains focus, at local midnight and after a save, undo or restore. Include active problems with a due date on or before the local date. Break ties by title, then ID.
 
+## Optional rescheduling
+
+- **Skip today** moves all unfinished active problems due through today. **Redistribute backlog** moves active overdue problems only. Neither changes ratings, existing intervals or completed reviews.
+- Preview tomorrow, the next three days by default, or the next seven. Start with active problems already scheduled on each day. Assign one slot at a time to the lightest day, breaking ties by earliest date. Fill those slots in date order with the oldest due problems first.
+- Check the preview at confirmation, write one batch atomically, and allow undo while every affected problem still has its assigned date. Same-day undo cancels the change. Later undo preserves closed days, restores the old due dates and records the reversal.
+- Keep original daily counts. Subtract moved reviews from the remaining target. Clearing a backlog solely by moving it earns no green square. Backlog redistribution leaves old missed days unchanged.
+
 ## Consistency calendar
 
 Show the last 365 days below the Today queue, with one column per week, seven weekday rows and month labels. Show **consistent days** and **missed days** above the grid. Count each date once. Hover, focus or select a square to see the date, how many reviews were carried over, how many were newly due, how many were completed and how many remained.
@@ -56,6 +63,7 @@ Show the last 365 days below the Today queue, with one column per week, seven we
 | --- | --- | --- |
 | Green | At least one problem was due and every due problem was reviewed. Darker greens show more completed reviews. | Consistent days |
 | Coral | The day ended with at least one due problem unfinished, even if some were reviewed. | Missed days |
+| Yellow | Skip today moved unfinished reviews. Keep any grades already recorded. | Skipped days |
 | Gray | No reviews were due, including carryover. | Neither |
 | Blue | Today still has reviews left. | Neither until the queue is cleared or the day ends |
 | Blank | Before tracking began or in the future. | Neither |
@@ -74,13 +82,14 @@ The [sample workbook](outputs/01a2c438-a4cb-7c92-af1d-6c4e6b8c5480/MemoPatterns-
 | --- | --- | --- |
 | Problems | One saved question, including archived ones | Problem ID, Title, Source, Next due, Interval (days), First solved, Status, Difficulty, Patterns, Key insight, Mistake, URL, Prompt or reference, Approach, Time and space complexity, Pattern recognition |
 | Reviews | One completed attempt | Review ID, Problem ID, Due date, Reviewed, Rating, New interval (days), Next due, Review note |
-| Activity | One tracked local date, including days with no reviews | Date, Newly due, Carried over, Completed, Open day problem IDs |
+| Activity | One tracked local date, including days with no reviews | Date, Newly due, Carried over, Completed, Open day problem IDs, Moved and Skipped day in version 7 |
+| Reschedules | One problem moved in a batch | Batch ID, Action date, Action, Window (days), Problem ID, Previous due, Moved to, Undone on |
 | Tags | One reusable tag | Type, Tag name |
 | Insights | One ordered block beneath the required written insight, when present | Problem ID, Title, Position, Type, Language, Content and hidden source data for images or a Sketch ID |
 | Sketches | One reusable drawing, including unattached ones | Sketch ID, Title, Last edited (UTC), Attached to, Links, Preview and hidden drawing data |
 
 - Use stable text IDs so sorting the rows keeps every review attached to its problem. Use actual Excel dates displayed as YYYY-MM-DD. Store dates as local calendar dates in SQLite.
-- The Problems tab records the export date and format version. Version 6 adds Sketches and its count in Problems H5. Versions 5 and 6 include Insights and record its block count in Problems G5. A library without blocks or sketches uses version 4. The main written insight remains required on add and edit. Restore historic rows with blank notes intact, including missing insights. Show a saved prompt during review even when hints are hidden. Load images, editable drawing data and code only on demand.
+- The Problems tab records the export date and format version. Version 7 adds Reschedules and its count in Problems I5. Version 6 adds Sketches and its count in Problems H5. Versions 5 and up include Insights and record its block count in Problems G5. A library without blocks, sketches or moves uses version 4. The main written insight remains required on add and edit. Restore historic rows with blank notes intact, including missing insights. Show a saved prompt during review even when hints are hidden. Load images, editable drawing data and code only on demand.
 - Derive square colors and totals from Activity. Preserve the IDs of the open day's workload to avoid duplicates after a same-day restore. Leave that field empty on closed days. When importing an older file with no Activity tab, mark dates with insufficient evidence as untracked. Never guess missed days.
 - In Reviews, **Due date** is the original scheduled date, **Reviewed** is the actual attempt date and **Next due** is the date assigned by that attempt. For a question with no reviews, use the first solved date plus one day. Compute totals and last review dates from history.
 - The sample uses fictional progress. On December 29, 2026, Today would list Missing Number first and Valid Parentheses second. Two Sum and Watermelon are scheduled for January. Repetitions is archived. A study group question has a prompt and no link.
@@ -89,7 +98,7 @@ The [sample workbook](outputs/01a2c438-a4cb-7c92-af1d-6c4e6b8c5480/MemoPatterns-
 
 Save a review, its problem's new schedule and the day's completion count together in one SQLite transaction. Export all tabs from the same snapshot. A new installation can restore the workbook without the original database.
 
-1. Validate the workbook version, headers, IDs, links, dates, ratings and references. Match columns by name. Check that each problem's current schedule matches its latest review or first solve. Report invalid rows by tab, row and field before changing any data.
+1. Validate the workbook version, headers, IDs, links, dates, ratings and references. Match columns by name. Replay moves, reversals and reviews from the first solve to verify the final schedule. Report invalid rows by tab, row and field before changing any data.
 2. Show the export date, problem count, review count and how many existing records would be replaced. Restore is a full replacement in the first version. Require confirmation and automatically back up the current database before replacing any data.
 3. Restore in one transaction, preserving IDs, due dates, notes, archived status, all attempts and daily counts. On failure, leave existing progress intact. Rebuild Today from the restored due dates and fill in any dates elapsed since the backup.
 

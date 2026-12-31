@@ -92,6 +92,9 @@ function createDesktop({dir=app.getPath('userData'),visible=true,dialogs=dialog}
         case 'renameTag':return store.tags.rename(p.kind,p.previous,p.name);
         case 'deleteTag':return store.tags.remove(p.kind,p.name);
         case 'grade':return store.grade(p.id,p.rating,p.note,p.today);
+        case 'previewSchedule':return store.previewSchedule(p.kind,p.span);
+        case 'reschedule':return store.reschedule(p);
+        case 'undoSchedule':return store.undoSchedule(p.batch);
         case 'undo':return store.undo(p.id);
         case 'archive':return store.archive(p.id,!!p.archived);
         case 'show':return shell.showItemInFolder(database);

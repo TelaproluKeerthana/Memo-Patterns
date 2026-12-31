@@ -112,6 +112,14 @@ function render(){
 function metric(label,n,tint,symbol){
   return `<div class="metric"><div class="tile ${tint}">${icon(symbol)}</div><div><span>${label}</span><b>${n}</b></div></div>`;
 }
+function reviewProgress(done,total){
+  if(!total)return metric('Reviewed today',done,'green','CircleCheck');
+  return `<div class="metric review-progress">
+    <div class="tile green">${icon('CircleCheck')}</div>
+    <div><span>Reviewed today</span><b>${done} <small>of ${total}</small></b></div>
+    <progress value="${done}" max="${total}" aria-label="Reviews today" aria-valuetext="${done} of ${total} reviewed today"></progress>
+  </div>`;
+}
 function empty(title,caption,button=''){
   return `<div class="empty"><img src="clear.svg" alt=""><h3>${esc(title)}</h3><p>${esc(caption)}</p>${button}</div>`;
 }
@@ -120,7 +128,10 @@ function renderToday(queue){
   const completed=data.reviews.filter(r=>r.day===data.today);
   const next=data.problems.find(p=>p.status==='Active' && p.due>data.today);
   const a=data.activity.at(-1);
-  const archivedDue=a?a.fresh+a.carry-a.completed-queue.length:0;
+  const scheduled=a?a.fresh+a.carry-(a.moved||0):0;
+  const archivedDue=scheduled-completed.length-queue.length;
+  // Redistributing changes the workload. Skipping preserves the fraction actually reviewed.
+  const skipped=a?.skipped?data.reschedules.filter(r=>r.day===data.today&&r.kind==='skip').length:0;
   const queueRow=p=>`<div class="row" data-id="${esc(p.id)}">
     <div class="grow"><h3>${esc(p.title)}</h3><div class="meta"><span>${esc(p.source)}</span><span>Due ${date(p.due)}</span></div></div>
     ${p.due===data.today?chip('Today','blue'):chip(daysApart(data.today,p.due)+'d overdue','orange')}
@@ -129,19 +140,21 @@ function renderToday(queue){
   let content=queue.map(queueRow).join('');
   if(!content){
     if(!data.problems.length)content=empty('Add your first problem','Save a problem you solved. Your first review is due the following day.');
+    else if(a?.moved)content=`<div class="schedule-empty"><h3>${a.skipped?'Taking the day off':'No active reviews left'}</h3><p class="muted">${next?'Your next review is '+date(next.due,true)+'.':'You have no active reviews scheduled.'}</p></div>`;
     else content=empty(archivedDue?'No active reviews left':'You’re all caught up',next?'Your next review is '+date(next.due,true)+'.':'Add a problem or restore one from your library.');
   }
-  $('#screen').innerHTML=`<div class="grid">${metric('Overdue',overdue,'orange','Clock3')}${metric('Due today',queue.length-overdue,'blue','CalendarDays')}${metric('Completed',completed.length,'green','CircleCheck')}</div>
+  $('#screen').innerHTML=`<div class="grid">${metric('Overdue',overdue,'orange','Clock3')}${metric('Due today',queue.length-overdue,'blue','CalendarDays')}${reviewProgress(completed.length,scheduled+skipped)}</div>
     <section class="panel">
-    <div class="heading"><h2>Review queue <span class="counter">${queue.length}</span></h2><div class="inline sub">${icon('ArrowDownWideNarrow')} Oldest first</div></div>
+    ${queueControls(queue.length,overdue)}
+    ${scheduleNotices()}
     ${content}
     ${archivedDue>0?`<div class="row sub">${archivedDue} archived today still count toward today's goal.<button class="link small" data-act="archived">View archived</button></div>`:''}
     ${completed.length?`<details class="history"><summary>Completed today (${completed.length})</summary>${completed.map(r=>`<div class="row"><div class="grow"><h3>${esc(problem(r.problem).title)}</h3><div class="meta">${esc(r.rating)} · Next review ${date(r.next)}</div></div>${undoBtn(r.id)}</div>`).join('')}</details>`:''}
     </section>
     <section class="panel calendar"><div class="heading"><h2>Review consistency</h2><span class="sub">Last 365 days</span></div>
-    <div class="totals">${[['consistent','Consistent days','good'],['missed','Missed days','bad'],['rest','Rest days','']].map(([state,label,cls])=>`<span><b class="${cls}">${data.activity.filter(a=>a.state===state).length}</b>${label}</span>`).join('')}</div>
+    <div class="totals">${[['consistent','Consistent days','good'],['missed','Missed days','bad'],['skipped','Skipped days','skip-total'],['rest','Rest days','']].map(([state,label,cls])=>`<span><b class="${cls}">${data.activity.filter(a=>a.state===state).length}</b>${label}</span>`).join('')}</div>
     <div id="map" aria-label="Review calendar"></div>
-    <div class="legend"><span><i class="key blank"></i>Untracked</span><span><i class="key rest"></i>Rest</span><span><i class="key missed"></i>Missed</span><span><i class="key open"></i>In progress</span><span class="ramp">All done ${[1,2,3,4].map(n=>'<i class="key g'+n+'"></i>').join('')} More reviews</span></div>
+    <div class="legend"><span><i class="key blank"></i>Untracked</span><span><i class="key rest"></i>Rest</span><span><i class="key missed"></i>Missed</span><span><i class="key skipped"></i>Skipped</span><span><i class="key open"></i>In progress</span><span class="ramp">All done ${[1,2,3,4].map(n=>'<i class="key g'+n+'"></i>').join('')} More reviews</span></div>
     <div id="breakdown" aria-live="polite"></div></section>`;
   drawCalendar();
 }
@@ -160,7 +173,8 @@ function drawCalendar(){
   const explain=day=>{
     const a=records.get(day);
     if(!a)return 'Tracking starts when you add your first problem.';
-    const status={missed:'Missed',open:'In progress',consistent:'Consistent',rest:'Rest day'}[a.state];
+    const status={missed:'Missed',open:'In progress',consistent:'Consistent',rest:'Rest day',skipped:'Skipped'}[a.state];
+    if(a.moved)return status+' · '+a.completed+' reviewed · '+a.moved+' moved · '+(a.fresh+a.carry-a.moved-a.completed)+' left';
     if(a.state==='rest')return 'Rest day · No reviews due';
     return status+' · '+a.completed+' of '+(a.fresh+a.carry)+' reviewed · '+a.carry+' carried over · '+a.fresh+' newly due · '+(a.fresh+a.carry-a.completed)+' left';
   };
@@ -360,6 +374,7 @@ function info(p){
   dialog('Problem details',`<div class="body"><div><h3 class="reviewTitle">${esc(p.title)}</h3><div class="meta">${esc(p.source)}</div></div>
     <div class="split"><div class="muted">First solved ${date(p.solved)} · Due ${date(p.due)}</div>${openLink(p)}</div>
     ${note('Prompt or reference',p.prompt)}${notes(p)}
+    ${scheduleHistory(p.id)}
     <h3>Review history (${history.length})</h3>
     ${history.map(r=>`<div class="history"><div class="split"><span>${date(r.day)} &nbsp; ${chip(r.rating,'blue')}</span><span class="muted">Next ${date(r.next)}</span>${r.day===data.today?undoBtn(r.id):''}</div><div class="note">${esc(r.note)}</div></div>`).join('')||'<p class="muted">No reviews yet.</p>'}</div>`,
     `<button class="archive" data-act="archive">${icon(archived?'ArchiveRestore':'Archive')}${archived?'Restore problem':'Archive'}</button>
@@ -392,6 +407,10 @@ async function handle(b){
     case 'today':case 'library':case 'tags':case 'sketches':navigate(action);break;
     case 'new-sketch':await openSketch();break;
     case 'settings':settings();break;
+    case 'skip':case 'backlog':previewDialog(action);break;
+    case 'undoSchedule':
+      await call('undoSchedule',{batch:b.dataset.batch});
+      selected=null;await refresh();toast('Previous due dates restored.');break;
     case 'clear':case 'archived':Object.assign(filters,{search:'',source:'',pattern:'',difficulty:'',status:action==='archived'?'Archived':'Active'});navigate('library');break;
     case 'close':modal.close();break;
     case 'add':form();break;

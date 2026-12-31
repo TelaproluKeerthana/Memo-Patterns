@@ -38,6 +38,11 @@ app.whenReady().then(async()=>{
     throw Error('Timeout '+code);
   }
   const errors=[];
+  async function checkProgress(done,total){
+    assert.equal(await js('document.querySelector(".review-progress b").textContent'),done+' of '+total);
+    assert.deepEqual(await js('(()=>{const meter=document.querySelector(".review-progress progress");return [meter.value,meter.max,meter.getAttribute("aria-valuetext")];})()'),
+      [done,total,done+' of '+total+' reviewed today']);
+  }
   async function checkTheme(theme){
     const dark=theme==='midnight';
     await wait(`document.documentElement.dataset.theme==='${theme}' &&
@@ -64,6 +69,7 @@ app.whenReady().then(async()=>{
   await ready;
   await web.insertCSS('* { transition: none !important; }');
   await wait('document.querySelector(".empty")');
+  assert.equal(await js('document.querySelectorAll(".review-progress").length'),0);
   await checkTheme('midnight');
   await shot('empty');
   const type=async(selector,text)=>{
@@ -132,9 +138,11 @@ app.whenReady().then(async()=>{
   await shot('review');
   await click('[data-rating="Got it"]');
   await wait('document.querySelector("#map .g1")');
+  await checkProgress(1,1);
   assert.equal(store.snapshot().reviews.length,1);
   await click('#toast [data-act=undo]');
   await wait('document.querySelector("#map .open")');
+  await checkProgress(0,1);
   const sample=path.join(process.cwd(),'outputs',fs.readdirSync('outputs')[0],'MemoPatterns-example.xlsx');
   const data=await require('../app/workbook.cjs').readWorkbook(sample,'2026-12-30');
   // Seed an isolated library, never the user's data.
@@ -146,6 +154,54 @@ app.whenReady().then(async()=>{
   await js('refresh().then(()=>document.querySelector("#toast").hidden=true)');
   await wait('document.querySelectorAll("#screen .row").length===6');
   await shot('today');
+  const priorSchedule=store.snapshot(true);
+  await checkProgress(0,6);
+  for(let i=1;i<=6;i++)store.save({title:'Exercise '+i,source:'Book',insight:'Check the bounds.',solved:add(localDay(),-i)});
+  for(const p of store.snapshot().problems.slice(0,5))store.grade(p.id,'Got it','',localDay());
+  await js('refresh()');
+  await checkProgress(5,12);
+  assert.equal(await js('document.querySelectorAll("#screen [data-act=review]").length'),7);
+  await shot('review-progress');
+  await act('skip');
+  await wait('!document.querySelector("#apply-plan").disabled');
+  await click('#apply-plan');
+  await wait('document.querySelector("#map .skipped")');
+  await checkProgress(5,12);
+  store.replace(priorSchedule);
+  await js('refresh()');
+  await act('backlog');
+  await wait('document.querySelectorAll(".plan-table tbody tr").length===3');
+  assert.equal(await js('document.querySelector(".plan-choices :checked").value'),'3');
+  await shot('backlog-preview');
+  await click('.plan-problems summary');
+  await wait('document.querySelectorAll(".plan-problems .split").length===4');
+  await click('#modal footer [data-act=close]');
+  assert.deepEqual(store.snapshot(true),priorSchedule);
+  await act('backlog');
+  await wait('!document.querySelector("#apply-plan").disabled');
+  await click('#apply-plan');
+  await wait('!document.querySelector("#modal").open && document.querySelectorAll("#screen [data-act=review]").length===2');
+  await checkProgress(0,2);
+  assert.ok(await js('!document.querySelector("[data-act=backlog]") && !!document.querySelector("[data-act=skip]")'));
+  await act('undoSchedule');
+  await wait('document.querySelectorAll("#screen [data-act=review]").length===6');
+  await checkProgress(0,6);
+  assert.deepEqual(store.snapshot(true),priorSchedule);
+  await act('skip');
+  await wait('document.querySelectorAll(".plan-table tbody tr").length===3');
+  await shot('skip-preview');
+  await click('.plan-choices [value="1"]');
+  await wait('document.querySelectorAll(".plan-table tbody tr").length===1');
+  await click('#apply-plan');
+  await wait('!document.querySelector("#modal").open && document.querySelector("#map .skipped")');
+  assert.equal(await js('document.querySelector("#badge").textContent'),'');
+  assert.equal(await js('document.querySelector(".skip-total").textContent'),'1');
+  await checkProgress(0,6);
+  assert.equal(store.snapshot().reviews.length,0);
+  await shot('skipped-day');
+  await act('undoSchedule');
+  await wait('document.querySelectorAll("#screen [data-act=review]").length===6');
+  assert.deepEqual(store.snapshot(true),priorSchedule);
   await chooseTheme('aqua',true);
   await shot('aqua-today');
   await act('review');
@@ -163,6 +219,13 @@ app.whenReady().then(async()=>{
   await click('#modal [data-act=close]');
   win.setSize(865,650);
   await shot('aqua-narrow');
+  await checkProgress(0,6);
+  await act('skip');
+  await click('.plan-choices [value="7"]');
+  await wait('document.querySelectorAll(".plan-table tbody tr").length===7');
+  await shot('skip-aqua');
+  assert.ok(await js('document.querySelector("#modal").scrollWidth<=document.querySelector("#modal").clientWidth'));
+  await click('#modal footer [data-act=close]');
   assert.ok(await js('document.querySelector("aside").scrollHeight<=innerHeight && document.querySelector("main").scrollWidth<=document.querySelector("main").clientWidth'));
   win.setSize(1190,850);
   await chooseTheme('midnight',true);

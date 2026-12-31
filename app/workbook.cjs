@@ -3,6 +3,7 @@ const Excel = require('exceljs');
 const {validateBlock,pngSize}=require('./insights.cjs');
 const {tagName,tagKey} = require('./tags.cjs');
 const {add, advance, steps, ratings, isDay, clean, link} = require('./schedule.cjs');
+const {actions,windows,moveTotals}=require('./reschedule.cjs');
 
 const reflection={approach:'Approach',complexity:'Time and space complexity',recognition:'Pattern recognition'};
 const sheets = {
@@ -18,10 +19,12 @@ const sheets = {
   Activity: {day:'Date',fresh:'Newly due',carry:'Carried over',completed:'Completed',ids:'Open day problem IDs'},
   Tags: {kind:'Type',name:'Tag name'}
 };
-const dates = new Set(['due','solved','day','next']);
-const numbers = new Set(['fresh','carry','completed','interval']);
+const moveFields={batch:'Batch ID',day:'Action date',kind:'Action',span:'Window (days)',problem:'Problem ID',due:'Previous due',next:'Moved to',undone:'Undone on'};
+const activityMoves={moved:'Moved',skipped:'Skipped day'};
+const dates = new Set(['due','solved','day','next','undone']);
+const numbers = new Set(['fresh','carry','completed','interval','span','moved']);
 // Historic rows can lack an insight. Restoring keeps them intact until the next edit.
-const optional = new Set(['difficulty','patterns','insight','mistake','url','prompt','note','ids',...Object.keys(reflection)]);
+const optional = new Set(['difficulty','patterns','insight','mistake','url','prompt','note','ids','undone',...Object.keys(reflection)]);
 const widths = {id:40,problem:40,title:34,source:22,patterns:32,insight:48,mistake:38,note:46,url:50,prompt:50,ids:44,interval:23};
 const navy='FF20304B';
 function cellDate(cell, day) {
@@ -32,8 +35,10 @@ function buildWorkbook(data) {
   const wb = new Excel.Workbook();
   wb.creator='MemoPatterns';
   const count=data.problems.reduce((n,p)=>n+(p.blocks?.length||0),0);
-  const version=data.sketches?.length?6:count?5:4;
-  for (const [name,fields] of Object.entries(sheets)) {
+  const version=data.reschedules?.length?7:data.sketches?.length?6:count?5:4;
+  const tabs=version===7?{...sheets,Reschedules:moveFields}:sheets;
+  const totals=moveTotals(data.reschedules||[]);
+  for (const [name,fields] of Object.entries(tabs)) {
     const sheet=wb.addWorksheet(name,{views:[{state:'frozen',xSplit:name==='Tags'?1:3,ySplit:7,showGridLines:false}]});
     sheet.getColumn(1).width=3;
     sheet.getCell('B2').value='MemoPatterns';
@@ -44,11 +49,15 @@ function buildWorkbook(data) {
     cellDate(sheet.getCell('C5'),data.today);
     sheet.getCell('D5').value='Format version';
     sheet.getCell('E5').value=version;
-    const rows=data[name.toLowerCase()];
+    let rows=data[name.toLowerCase()];
     const columns={...fields};
     if(name==='Problems')Object.assign(columns,reflection);
     // Keep large overdue queues below Excel's per-cell text limit.
     if(name==='Activity'){
+      if(version===7){
+        Object.assign(columns,activityMoves);
+        rows=rows.map(a=>({...a,moved:totals.get(a.day)?.moved||0,skipped:totals.get(a.day)?.skipped?'Yes':'No'}));
+      }
       const open=rows.at(-1);
       const ids=open?.ids?JSON.parse(open.ids):[];
       for(let i=300;i<ids.length;i+=300) columns['ids'+(1+i/300)]=fields.ids+' '+(1+i/300);
@@ -71,7 +80,7 @@ function buildWorkbook(data) {
           v=JSON.parse(row.ids).slice(start,start+300).join(', ');
         }
         if (typeof v==='string' && v.length>32767) throw Error('Too many characters for Excel in '+name+' row '+(j+8)+'.');
-        if (dates.has(key)) cellDate(c,v);
+        if (dates.has(key)&&v) cellDate(c,v);
         else if (key==='url' && v) {
           c.value={text:v,hyperlink:v}; c.font={color:{argb:'FF285CD1'},underline:true};
         } else c.value=v===''?null:v;
@@ -80,6 +89,12 @@ function buildWorkbook(data) {
       });
     });
     sheet.autoFilter={from:{row:7,column:2},to:{row:7+rows.length,column:1+keys.length}};
+  }
+  if(version===7){
+    const problems=wb.getWorksheet('Problems');
+    problems.getCell('H5').value=data.sketches?.length||0;
+    problems.getCell('I5').value=data.reschedules.length;
+    wb.getWorksheet('Reschedules').getColumn(2).width=42;
   }
   if(version>=5)writeInsights(wb,data.problems,count,data.sketches||[]);
   return wb;
@@ -234,7 +249,7 @@ function readRows(sheet,fields) {
       try {
         let v=value(row.getCell(index));
         if(v==='' && !optional.has(key))throw Error('Required value is missing.');
-        if(dates.has(key)){
+        if(dates.has(key)&&v!==''){
           if(!isDay(v))throw Error('Expected a valid calendar date.');
         }else if(numbers.has(key)){
           if(!Number.isSafeInteger(v) || v<0) throw Error('Expected a non-negative whole number.');
@@ -244,7 +259,7 @@ function readRows(sheet,fields) {
           if(!v && !optional.has(key))throw Error('Required text is missing.');
         }
         if(key==='url')link(v);
-        if((key==='id'||key==='problem')&&!/^[\w.-]{1,100}$/.test(v))throw Error('Invalid ID.');
+        if((key==='id'||key==='problem'||key==='batch')&&!/^[\w.-]{1,100}$/.test(v))throw Error('Invalid ID.');
         if(key==='status' && !['Active','Archived'].includes(v))throw Error('Expected Active or Archived.');
         if(key==='rating' && !ratings.includes(v))throw Error('Unknown rating.');
         if(key==='interval' && !steps.includes(v))throw Error('Unknown interval.');
@@ -259,11 +274,34 @@ function readRows(sheet,fields) {
   });
   return rows;
 }
+// Replay schedule changes alongside grades. On the same date a previous
+// batch can be undone before a new move or review of the same problem.
+function scheduleEvents(reviews,moves,exported){
+  const events=reviews.map(row=>({day:row.day,row,type:'grade'}));
+  const batches=new Map(),seen=new Set();
+  for(const row of moves){
+    const msg='Reschedules row '+row.row+', ';
+    const {batch,problem,kind,span,day,due,next,undone}=row;
+    if(!actions.includes(kind)||!windows.includes(span))throw Error(msg+'invalid action or window.');
+    if(day>exported||due>day||(kind==='backlog'&&due===day)||next<=day||next>add(day,span))
+      throw Error(msg+'invalid move dates.');
+    if(undone&&(undone<=day||undone>exported))throw Error(msg+'invalid undo date.');
+    const key=day+'|'+problem;
+    if(seen.has(key))throw Error(msg+'duplicate problem on this day.');
+    seen.add(key);
+    const signature=[kind,span,day,undone].join('|');
+    if(batches.has(batch)&&batches.get(batch)!==signature)throw Error(msg+'inconsistent batch.');
+    batches.set(batch,signature);
+    events.push({day,row,type:'move'});
+    if(undone)events.push({day:undone,row,type:'undo'});
+  }
+  return events.sort((a,b)=>a.day.localeCompare(b.day)||Number(b.type==='undo')-Number(a.type==='undo')||b.row.day.localeCompare(a.row.day));
+}
 function parseWorkbook(wb,today) {
   const p=wb.getWorksheet('Problems');
   if(!p || !wb.getWorksheet('Reviews'))throw Error('Select a MemoPatterns workbook with Problems and Reviews tabs.');
   const version=value(p.getCell('E5'));
-  if(![1,2,3,4,5,6].includes(version))throw Error('Problems E5. Unsupported format version.');
+  if(![1,2,3,4,5,6,7].includes(version))throw Error('Problems E5. Unsupported format version.');
   const exported=value(p.getCell('C5'));
   if(!isDay(exported) || exported>today)throw Error('Problems C5. Invalid or future export date.');
   if(version>=2 && !wb.getWorksheet('Activity'))throw Error('The Activity tab is missing.');
@@ -279,21 +317,33 @@ function parseWorkbook(wb,today) {
     } catch(e) {throw Error('Tags row '+tag.row+'. '+e.message);}
   }
   const problems=readRows(p,version>=4?{...sheets.Problems,...reflection}:sheets.Problems);
-  const sketches=version>=6?readSketches(wb):null;
+  const hasGallery=version===6||(version===7&&value(p.getCell('H5'))!==0);
+  const sketches=hasGallery?readSketches(wb):null;
   if(version>=5)readInsights(wb,problems,sketches);
   const reviews=readRows(wb.getWorksheet('Reviews'),sheets.Reviews);
-  const activity=version===1?[]:readRows(wb.getWorksheet('Activity'),sheets.Activity);
+  const activity=version===1?[]:readRows(wb.getWorksheet('Activity'),version===7?{...sheets.Activity,...activityMoves}:sheets.Activity);
+  if(version===7&&!wb.getWorksheet('Reschedules'))throw Error('The Reschedules tab is missing.');
+  const reschedules=version===7?readRows(wb.getWorksheet('Reschedules'),moveFields):[];
+  if(version===7&&reschedules.length!==value(p.getCell('I5')))throw Error('Missing rows on the Reschedules tab.');
+  const totals=moveTotals(reschedules);
   const current=new Map(), reviewIds=new Set(), counts=new Map();
   for(const q of problems) {
     if(current.has(q.id))throw Error('Problems row '+q.row+', duplicate Problem ID.');
     if(q.solved>exported) throw Error('Problems row '+q.row+', First solved is after the export date.');
     current.set(q.id,{due:add(q.solved,1),interval:1});
   }
-  for(const r of [...reviews].sort((a,b)=>a.day.localeCompare(b.day))) {
+  for(const {row:r,type} of scheduleEvents(reviews,reschedules,exported)) {
+    const q=current.get(r.problem);
+    if(type!=='grade'){
+      const msg='Reschedules row '+r.row+', ';
+      if(!q)throw Error(msg+'unknown Problem ID.');
+      if(q.due!==(type==='undo'?r.next:r.due))throw Error(msg+'due date conflicts with the schedule.');
+      q.due=type==='undo'?r.due:r.next;
+      continue;
+    }
     const msg='Reviews row '+r.row+', ';
     if(reviewIds.has(r.id))throw Error(msg+'duplicate Review ID.');
     reviewIds.add(r.id);
-    const q=current.get(r.problem);
     if(!q)throw Error(msg+'unknown Problem ID.');
     if(r.due!==q.due)throw Error(msg+'Due date '+r.due+' conflicts with the previous schedule ('+q.due+').');
     if(r.day<q.due || r.day>exported)throw Error(msg+'Reviewed date is outside the allowed range.');
@@ -308,21 +358,30 @@ function parseWorkbook(wb,today) {
       throw Error('Problems row '+q.row+', Next due or Interval conflicts with review history.');
   }
   activity.sort((a,b)=>a.day.localeCompare(b.day));
+  if(reschedules.some(r=>!activity.length||r.day<activity[0].day))throw Error('Reschedules are missing activity dates.');
   let previous;
   for (const a of activity) {
     const msg='Activity row '+a.row+', ';
     if(a.day>exported || (previous && add(previous,1)!==a.day))throw Error(msg+'Date is duplicated, missing or in the future.');
     previous=a.day;
+    if(version===7){
+      const moves=totals.get(a.day);
+      const movedFresh=moves?.movedFresh||0;
+      if(a.moved!==(moves?.moved||0)||a.skipped!==(moves?.skipped?'Yes':'No')||
+         a.completed+a.moved>a.fresh+a.carry||movedFresh>a.fresh||a.moved-movedFresh>a.carry)
+        throw Error(msg+'moved reviews or skipped day conflict with Reschedules.');
+    }
     if(a.completed!==(counts.get(a.day)||0) || a.completed>a.fresh+a.carry || a.fresh+a.carry>problems.length)
       throw Error(msg+'Completed or due counts conflict with the library.');
     if(a.day===exported) {
       const ids=a.ids?a.ids.split(',').map(x=>x.trim()):[];
       const unique=new Set(ids);
-      const reviewed=new Map(reviews.filter(r=>r.day===a.day).map(r=>[r.problem,r.due]));
-      const expected=problems.filter(q=>reviewed.has(q.id)||(q.status==='Active'&&q.due<=a.day));
+      const originalDue=new Map(reviews.filter(r=>r.day===a.day).map(r=>[r.problem,r.due]));
+      for(const r of reschedules)if(r.day===a.day)originalDue.set(r.problem,r.due);
+      const expected=problems.filter(q=>originalDue.has(q.id)||(q.status==='Active'&&q.due<=a.day));
       if(ids.length!==unique.size || ids.length!==a.fresh+a.carry || ids.some(id=>!current.has(id)) || expected.some(q=>!unique.has(q.id)))
         throw Error(msg+'Open day problem IDs conflict with the schedule.');
-      const dates=ids.map(id=>reviewed.get(id)||current.get(id).due);
+      const dates=ids.map(id=>originalDue.get(id)||current.get(id).due);
       if(dates.some(d=>d>a.day) || dates.filter(d=>d===a.day).length!==a.fresh)
         throw Error(msg+'Newly due and carried over counts conflict with the schedule.');
       a.ids=JSON.stringify(ids);
@@ -337,7 +396,7 @@ function parseWorkbook(wb,today) {
     const fresh=[...due,...seen].filter(p=>p.due===exported).length;
     activity.push({day:exported,fresh,carry:ids.length-fresh,completed:seen.length,ids:JSON.stringify(ids)});
   }
-  return {today:exported,problems,reviews,activity,tags,version,sketches:sketches?[...sketches.values()]:[]};
+  return {today:exported,problems,reviews,activity,reschedules,tags,version,sketches:sketches?[...sketches.values()]:[]};
 }
 async function readWorkbook(path,today) {
   const wb=new Excel.Workbook();
