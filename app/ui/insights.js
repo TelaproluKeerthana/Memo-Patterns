@@ -187,7 +187,7 @@ function attachInsightEditor(f,initial=[]){
   reorder();
   root.querySelector('[data-add=code]').onclick=()=>append({type:'code',language:'python',text:''});
   root.onkeydown=e=>{
-    if(e.ctrlKey&&e.shiftKey&&e.key.toLowerCase()==='k'){
+    if((e.ctrlKey||(window.memo.isMac&&e.metaKey))&&e.shiftKey&&e.key.toLowerCase()==='k'){
       e.preventDefault();
       if(!e.repeat)root.querySelector('[data-add=code]').click();
     }
@@ -262,7 +262,7 @@ function renderInsightBlocks(container,blocks){
         }catch{
           const selection=window.getSelection();
           selection.selectAllChildren(section.querySelector('code'));
-          copy.textContent='Press Ctrl+C';
+          copy.textContent=window.memo.isMac?'Press Cmd+C':'Press Ctrl+C';
         }
       };
       section.firstElementChild.append(copy);

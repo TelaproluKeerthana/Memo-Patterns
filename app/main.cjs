@@ -24,7 +24,10 @@ function createDesktop({dir=app.getPath('userData'),visible=true,dialogs=dialog}
     backgroundColor:applyTheme(store.theme()),title:'MemoPatterns',icon:path.join(__dirname,'icon.png'),
     webPreferences:{preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false}
   });
-  Menu.setApplicationMenu(null);
+  // macOS routes standard clipboard and editing shortcuts through the application menu.
+  Menu.setApplicationMenu(process.platform==='darwin'?Menu.buildFromTemplate([
+    {role:'appMenu'},{role:'editMenu'},{role:'windowMenu'}
+  ]):null);
   win.webContents.on('will-navigate',e=>e.preventDefault());
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
   win.webContents.session.setPermissionRequestHandler((_wc,_permission,cb)=>cb(false));
@@ -118,7 +121,7 @@ module.exports={createDesktop};
 
 if(require.main===module) {
   app.setName('MemoPatterns');
-  app.setAppUserModelId('local.memopatterns.desktop');
+  if(process.platform==='win32')app.setAppUserModelId('local.memopatterns.desktop');
   if(!app.requestSingleInstanceLock())app.quit();
   else {
     let main;

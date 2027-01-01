@@ -4,8 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const {localDay,add}=require('../app/schedule.cjs');
-const dist=path.resolve('dist',process.argv.includes('--versioned')?require('../package.json').version:'.');
-const {createDesktop}=require(process.argv.includes('--packaged')?path.join(dist,'MemoPatterns/resources/app.asar/app/main.cjs'):'../app/main.cjs');
+const {createDesktop}=require('./desktop-target.cjs');
 const root=path.resolve('.qa');
 fs.mkdirSync(root,{recursive:true});
 const dir=fs.mkdtempSync(path.join(root,'editor-'));
@@ -192,7 +191,7 @@ app.whenReady().then(async()=>{
   assert.equal(await js('document.querySelector("#modal code").textContent'),code);
   await click('[data-act=edit]');
   await wait('document.querySelector(".code-input")');
-  await js('document.querySelector(".code-input").dispatchEvent(new KeyboardEvent("keydown",{key:"K",ctrlKey:true,shiftKey:true,bubbles:true}))');
+  await js('document.querySelector(".code-input").dispatchEvent(new KeyboardEvent("keydown",{key:"K",ctrlKey:!window.memo.isMac,metaKey:window.memo.isMac,shiftKey:true,bubbles:true}))');
   assert.equal(await js('document.querySelectorAll(".code-input").length'),2);
   await click('.insight-block:last-child .remove-block');
   await click('[aria-label="Edit sketch"]');

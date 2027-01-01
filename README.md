@@ -1,10 +1,13 @@
 # MemoPatterns
 
-A Windows desktop app for spaced repetition of coding problems. It works offline and accepts any website, book or personal collection as a source.
+A Windows and macOS desktop app for spaced repetition of coding problems. It works offline and accepts any website, book or personal collection as a source.
 
-## Run on Windows
+## Install MemoPatterns
 
-Open `dist\1.7.1\MemoPatterns\MemoPatterns.exe` for the side-by-side build or `dist\MemoPatterns\MemoPatterns.exe` for a standard build. Close older versions first. MemoPatterns allows one active instance on your library. If using the ZIP, extract the whole folder before opening the executable. Keep the adjacent files together. This is an unsigned x64 build. No installer or account is required.
+Close any running copy before installing or updating. MemoPatterns allows one active instance on your library. Your SQLite database lives outside the installation folder.
+
+- **Windows x64** — Open `MemoPatterns-1.7.2-Windows-x64-Setup.exe` and follow the installation wizard. The installer is unsigned. For a portable copy, extract the entire Windows ZIP and open `MemoPatterns.exe` inside the extracted folder.
+- **macOS on Apple Silicon (arm64)** — Open `MemoPatterns-1.7.2-macOS-arm64.dmg`, drag MemoPatterns to Applications, then eject the disk image. The app is ad hoc signed and has no Apple notarization. macOS may block the first launch. Use **Command** in place of **Ctrl** for the shortcuts below, with **Command+Shift+Z** for redo.
 
 ## Appearance
 
@@ -100,7 +103,7 @@ Visibility preferences stay on this computer across restarts and workbook restor
 
 ## Data and backups
 
-**Database location** reveals `%APPDATA%\MemoPatterns\MemoPatterns.sqlite`. Use **Export Excel** for a portable backup with Problems, Reviews, Activity and Tags tabs. Keep the IDs, headings, date cells and schedule history intact. The workbook contains your notes and links. Store it somewhere private.
+**Database location** reveals `%APPDATA%\MemoPatterns\MemoPatterns.sqlite` on Windows or `~/Library/Application Support/MemoPatterns/MemoPatterns.sqlite` on macOS. Use **Export Excel** for a portable backup with Problems, Reviews, Activity and Tags tabs. Keep the IDs, headings, date cells and schedule history intact. The workbook contains your notes and links. Store it somewhere private.
 
 Excel backups include unused tags too. Restoring a two- or three-tab backup rebuilds tags from its problem rows. The app accepts versions 1 through 7. Use the updated app to export and restore all fields.
 
@@ -112,12 +115,14 @@ Versions 6 and 7 store each drawing once in **Sketches**, including unattached d
 
 ## Development
 
-Use Windows x64 and Node.js 24. From the project folder run `npm ci`, then `npm start`. If Electron has not downloaded its runtime, run `node node_modules/electron/install.js`. Run `node scripts/assets.cjs` to regenerate the bundled logo, Lucide icons and Prism syntax highlighter.
+Use Windows x64 or macOS and Node.js 24. From the project folder run `npm ci`, then `npm start`. If Electron has not downloaded its runtime, run `node node_modules/electron/install.js`. Run `node scripts/assets.cjs` to regenerate the bundled logo, Lucide icons and Prism syntax highlighter.
 
 - `npm test` checks schedules, skipping, redistribution, undo across midnight, SQLite persistence, tag migration, theme and visibility preferences, restore validation and workbook round trips.
 - `npm run smoke` runs Electron against a separate database in `.qa` and captures screenshots.
 - `npm run smoke:insights` draws, shares, copies and detaches sketches, simulates image paste, checks code highlighting and restores a rich workbook in a test profile. Add `-- --packaged --versioned` for the side-by-side build.
-- `npm run package` creates the application folder and ZIP in `dist`. Close any running copy from that folder before rebuilding.
+- `npm run release` builds the installer for the host OS under `dist/release/<version>/`. The first build downloads packaging tools. The Mac target is arm64 only.
+- To build both installers, choose **Actions → Desktop installers → Run workflow** on GitHub. Each job runs the tests, builds the installer, installs or mounts it and runs both desktop checks using the packaged app. The two workflow artifacts are available for seven days. The workflow does not publish a GitHub Release.
+- On Windows, `npm run package` creates the portable application folder and ZIP in `dist`. Close any running copy from that folder before rebuilding.
 - `npm run package -- --versioned` puts the app under its version number and updates the ZIP. Test this build with `npm run smoke -- --packaged --versioned`.
 - `node scripts/catalog.cjs` refreshes the bundled problem index from the public lists. This optional build step requires internet access. Normal builds and use of the app work offline.
 - `npm run smoke -- --packaged` runs the same UI checks from the packaged application archive.

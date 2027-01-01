@@ -71,8 +71,8 @@ async function sketchEditor(original,save,{standalone=false}={}){
     tools.map(([key,symbol,title])=>'<button data-tool="'+key+'" aria-label="'+title+'" title="'+title+'">'+icon(symbol)+'</button>').join('')+
     '</div><div class="swatches" role="group" aria-label="Ink color"></div>'+
     '<label>Width<select aria-label="Stroke width"><option value="2">Fine</option><option value="4" selected>Medium</option><option value="8">Thick</option></select></label>'+
-    '<div class="draw-tools"><button data-undo title="Undo (Ctrl+Z)" aria-label="Undo stroke">'+icon('Undo2')+'</button>'+
-    '<button data-redo title="Redo (Ctrl+Y)" aria-label="Redo stroke">'+icon('Redo2')+'</button></div></div>'+
+    '<div class="draw-tools"><button data-undo title="Undo ('+(window.memo.isMac?'Cmd':'Ctrl')+'+Z)" aria-label="Undo stroke">'+icon('Undo2')+'</button>'+
+    '<button data-redo title="Redo ('+(window.memo.isMac?'Cmd+Shift+Z':'Ctrl+Y')+')" aria-label="Redo stroke">'+icon('Redo2')+'</button></div></div>'+
     '<div class="label-strip" hidden><input maxlength="120" aria-label="Drawing text" placeholder="Type a label, then click where it belongs"></div>'+
     '<div class="draw-area"><div class="paper"><canvas aria-label="Drawing canvas"></canvas></div></div>'+
     '<footer><span class="sub" role="status"></span><button data-cancel>Cancel</button>'+
@@ -100,7 +100,7 @@ async function sketchEditor(original,save,{standalone=false}={}){
     const help=tool==='label'?'Click the canvas to place a label.':tool==='eraser'?'Erase drawn marks.':
       copy?.checked?(standalone?'The original will stay linked to its problems.':'Only this problem will use the copy.'):
       count?'Edits update '+count+' linked problem'+(count===1?'':'s')+'.':
-      standalone?'Drag to draw. Ctrl+Z to undo.':'Saved in Sketches when you save the problem.';
+      standalone?'Drag to draw. '+(window.memo.isMac?'Cmd':'Ctrl')+'+Z to undo.':'Saved in Sketches when you save the problem.';
     find('[role=status]').textContent=help;
   }
   let beforeCopy;

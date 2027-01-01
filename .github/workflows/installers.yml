@@ -1,0 +1,78 @@
+name: Desktop installers
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: Windows-x64
+            file: '*-Setup.exe'
+          - os: macos-latest
+            name: macOS-arm64
+            file: '*.dmg'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: node node_modules/electron/install.js
+      - run: npm test
+      - run: npm run release
+      - name: Install for the current Windows runner
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = Get-Item 'dist/release/*/*-Setup.exe'
+          $target = Join-Path $env:RUNNER_TEMP 'MemoPatterns'
+          $process = Start-Process -FilePath $setup.FullName -ArgumentList '/S','/currentuser',"/D=$target" -WindowStyle Hidden -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Setup failed ($($process.ExitCode))" }
+          $app = Get-Item -LiteralPath (Join-Path $target 'MemoPatterns.exe')
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if (([version]$app.VersionInfo.ProductVersion).ToString(3) -ne $version) { throw 'Installed app version mismatch' }
+          "MEMOPATTERNS_TEST_EXE=$($app.FullName)" | Out-File $env:GITHUB_ENV -Append
+          "MEMOPATTERNS_TEST_ARCHIVE=$target\resources\app.asar" | Out-File $env:GITHUB_ENV -Append
+      - name: Verify and mount the Apple Silicon disk image
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          mount="$RUNNER_TEMP/MemoPatterns"
+          hdiutil verify dist/release/*/*.dmg
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" dist/release/*/*.dmg
+          app="$mount/MemoPatterns.app"
+          test -L "$mount/Applications"
+          codesign --verify --deep --strict --verbose "$app"
+          test "$(lipo -archs "$app/Contents/MacOS/MemoPatterns")" = arm64
+          test "$(lipo -archs "$app/Contents/Frameworks/Electron Framework.framework/Electron Framework")" = arm64
+          echo "MEMOPATTERNS_TEST_EXE=$app/Contents/MacOS/MemoPatterns" >> "$GITHUB_ENV"
+          echo "MEMOPATTERNS_TEST_ARCHIVE=$app/Contents/Resources/app.asar" >> "$GITHUB_ENV"
+      - name: Launch installed executable with an isolated library
+        run: node tests/launch-release.cjs
+      - run: npm run smoke
+      - run: npm run smoke:insights
+      - name: Eject the disk image
+        if: always() && runner.os == 'macOS'
+        run: |
+          if [ -d "$RUNNER_TEMP/MemoPatterns/MemoPatterns.app" ]; then
+            hdiutil detach "$RUNNER_TEMP/MemoPatterns"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: MemoPatterns-${{ matrix.name }}
+          path: dist/release/*/${{ matrix.file }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

@@ -2,6 +2,12 @@
 
 const $=selector=>document.querySelector(selector);
 const modal=$('#modal');
+const modKey=window.memo.isMac?'Cmd':'Ctrl';
+if(window.memo.isMac){
+  $('[data-act=settings]').title='Settings (Cmd+,)';
+  $('[data-act=settings]').setAttribute('aria-keyshortcuts','Meta+,');
+  $('[data-act=add]').title='Add problem (Cmd+N)';
+}
 let data, page='today', selected, timer, currentId, reviewDay, saving=false;
 const filters={search:'',source:'',pattern:'',difficulty:'',status:'Active'};
 const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;");
@@ -301,8 +307,8 @@ function form(p={}){
         <div class="insert-bar" role="group" aria-label="Add to key insight">
           <button type="button" data-add="sketch">${icon('PenLine')}Draw new</button>
           <button type="button" data-add="saved">${icon('NotebookPen')}Saved sketches</button>
-          <button type="button" data-add="image" title="Choose an image or paste one with Ctrl+V">${icon('Image')}Image</button>
-          <button type="button" data-add="code" title="Insert code block (Ctrl+Shift+K)" aria-keyshortcuts="Control+Shift+K">${icon('CodeXml')}Code block</button>
+          <button type="button" data-add="image" title="Choose an image or paste one with ${modKey}+V">${icon('Image')}Image</button>
+          <button type="button" data-add="code" title="Insert code block (${modKey}+Shift+K)" aria-keyshortcuts="${window.memo.isMac?'Meta':'Control'}+Shift+K">${icon('CodeXml')}Code block</button>
           <button type="button" data-add="text">${icon('Type')}Text</button>
           <input type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" hidden multiple>
         </div>
@@ -451,11 +457,12 @@ document.addEventListener('click',e=>{
   if(b&&!b.disabled){b.disabled=true;handle(b).catch(error).finally(()=>b.disabled=false);}
 });
 window.addEventListener('keydown',event=>{
-  if(event.ctrlKey&&event.key===','&&data&&!$('dialog[open]')){
+  if(!(event.ctrlKey||(window.memo.isMac&&event.metaKey)))return;
+  if(event.key===','&&data&&!$('dialog[open]')){
     event.preventDefault();
     settings();
   }
-  if(event.ctrlKey&&event.key.toLowerCase()==='n'&&!$('dialog[open]')){
+  if(event.key.toLowerCase()==='n'&&!$('dialog[open]')){
     event.preventDefault();
     form();
   }
